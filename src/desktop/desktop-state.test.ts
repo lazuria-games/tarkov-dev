@@ -54,3 +54,12 @@ test("settings and status actions", () => {
     const watching = desktopReducer(withDir, { type: "logStatus", status: { state: "watching", session: "s" } });
     expect(watching.logStatus).toEqual({ state: "watching", session: "s" });
 });
+
+test("quest events don't move the map", () => {
+    const state = desktopReducer(onReserve, {
+        type: "raidEvents",
+        events: [{ type: "questAccepted", taskId: "5936d90786f7742b1420ba5b", at: 1 }],
+    });
+    expect(state.raid).toEqual(onReserve.raid);
+    expect(state.lastUnknownMap).toBe(onReserve.lastUnknownMap);
+});

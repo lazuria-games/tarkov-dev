@@ -1,6 +1,6 @@
 import { expect, test } from "@rstest/core";
 
-import { applicationLogFile, newestSession } from "./log-sessions";
+import { applicationLogFile, newestSession, pushLogFiles } from "./log-sessions";
 
 test("newest session by date, not by string order", () => {
     expect(
@@ -30,4 +30,10 @@ test("application log, highest index", () => {
 
 test("no application log", () => {
     expect(applicationLogFile(["x backend_000.log"])).toBeNull();
+});
+
+test("push log files in index order", () => {
+    expect(
+        pushLogFiles(["x push-notifications_001.log", "x application_000.log", "x push-notifications_000.log"]),
+    ).toEqual(["x push-notifications_000.log", "x push-notifications_001.log"]);
 });

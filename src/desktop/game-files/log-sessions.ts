@@ -2,7 +2,7 @@
 // zero-padded, so plain string order is wrong.
 const SESSION = /^log_(\d{4})\.(\d{2})\.(\d{2})_(\d{1,2})-(\d{2})-(\d{2})_/;
 
-function sessionTime(name: string): number | null {
+export function sessionTime(name: string): number | null {
     const match = SESSION.exec(name);
     if (!match) {
         return null;
@@ -38,4 +38,15 @@ export function applicationLogFile(files: string[]): string | null {
         }
     }
     return current;
+}
+
+// Files are named "<session> push-notifications_<index>.log"; returned in index order.
+const PUSH_LOG = /push-notifications_(\d+)\.log$/;
+
+export function pushLogFiles(files: string[]): string[] {
+    return files
+        .map((file) => ({ file, match: PUSH_LOG.exec(file) }))
+        .filter((entry): entry is { file: string; match: RegExpExecArray } => entry.match !== null)
+        .sort((a, b) => Number(a.match[1]) - Number(b.match[1]))
+        .map((entry) => entry.file);
 }

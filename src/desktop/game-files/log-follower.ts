@@ -1,24 +1,30 @@
 import { parseApplicationLog } from "./application-log";
-import { applicationLogFile, newestSession } from "./log-sessions";
+import { applicationLogFile, newestSession, pushLogFiles } from "./log-sessions";
+import { parsePushNotifications } from "./push-notifications";
 import type { listDir, readAppended } from "./tauri-bridge";
-import type { LogStatus, RaidMapLoaded } from "./types";
+import type { GameEvent, LogStatus } from "./types";
 
 export type FollowerDeps = { listDir: typeof listDir; readAppended: typeof readAppended };
 
-const join = (folder: string, name: string) => `${folder.replace(/[\\/]+$/, "")}\\${name}`;
+export const joinPath = (folder: string, name: string) => `${folder.replace(/[\\/]+$/, "")}\\${name}`;
 
-// Follows the application log of the game's newest session folder: each poll reads only
-// the lines added since the previous one and reports the raid map events in them.
+// Byte length of text as UTF-8, which is how read offsets are counted.
+export const utf8Length = (text: string) => new TextEncoder().encode(text).length;
+
+// Follows the application and push-notifications logs of the game's newest session folder:
+// each poll reads only what was added since the previous one and reports the events in it.
 export class LogFollower {
     private session: string | null = null;
     private offset = 0;
+    private pushFile: string | null = null;
+    private pushOffset = 0;
     private timer: ReturnType<typeof setInterval> | null = null;
     private polling = false;
 
     constructor(
         private readonly deps: FollowerDeps,
         private readonly logsDir: string,
-        private readonly onEvents: (events: RaidMapLoaded[]) => void,
+        private readonly onEvents: (events: GameEvent[]) => void,
         private readonly onStatus: (status: LogStatus) => void,
     ) {}
 
@@ -41,18 +47,38 @@ export class LogFollower {
         if (session !== this.session) {
             this.session = session;
             this.offset = 0;
+            this.pushFile = null;
+            this.pushOffset = 0;
         }
 
         try {
-            const sessionDir = join(this.logsDir, session);
-            const file = applicationLogFile(await this.deps.listDir(sessionDir));
+            const sessionDir = joinPath(this.logsDir, session);
+            const files = await this.deps.listDir(sessionDir);
+            const events: GameEvent[] = [];
+            const file = applicationLogFile(files);
             if (file) {
-                const { text, nextOffset } = await this.deps.readAppended(join(sessionDir, file), this.offset);
+                const { text, nextOffset } = await this.deps.readAppended(joinPath(sessionDir, file), this.offset);
                 this.offset = nextOffset;
-                const events = parseApplicationLog(text);
-                if (events.length > 0) {
-                    this.onEvents(events);
+                events.push(...parseApplicationLog(text));
+            }
+            const pushFiles = pushLogFiles(files);
+            const pushFile = pushFiles.length > 0 ? pushFiles[pushFiles.length - 1] : null;
+            if (pushFile) {
+                if (pushFile !== this.pushFile) {
+                    this.pushFile = pushFile;
+                    this.pushOffset = 0;
                 }
+                const { text, nextOffset } = await this.deps.readAppended(
+                    joinPath(sessionDir, pushFile),
+                    this.pushOffset,
+                );
+                const { events: questEvents, rest } = parsePushNotifications(text);
+                // An unfinished notification at the end is read again on the next poll.
+                this.pushOffset = nextOffset - utf8Length(rest);
+                events.push(...questEvents);
+            }
+            if (events.length > 0) {
+                this.onEvents(events);
             }
             this.onStatus({ state: "watching", session });
         } catch (error) {

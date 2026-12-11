@@ -1,7 +1,7 @@
 import { expect, test } from "@rstest/core";
 
 import { type FollowerDeps, LogFollower } from "./log-follower";
-import type { LogStatus, RaidMapLoaded } from "./types";
+import type { GameEvent, LogStatus } from "./types";
 
 const ROOT = "C:\\Logs";
 const OLD = "log_2026.12.11_9-48-39_1.3.5.1.48982";
@@ -35,7 +35,7 @@ function fakeFiles(initial: Record<string, string | string[]>) {
 }
 
 function follow(deps: FollowerDeps) {
-    const batches: RaidMapLoaded[][] = [];
+    const batches: GameEvent[][] = [];
     const statuses: LogStatus[] = [];
     const follower = new LogFollower(
         deps,
@@ -47,6 +47,9 @@ function follow(deps: FollowerDeps) {
 }
 
 const last = <T>(items: T[]): T | undefined => items[items.length - 1];
+
+const mapKeys = (events: GameEvent[]) =>
+    events.flatMap((event) => (event.type === "raidMapLoaded" ? [event.mapKey] : []));
 
 const appLog = (session: string) => `${ROOT}\\${session}\\${session.slice(4)} application_000.log`;
 
@@ -65,7 +68,7 @@ test("reads the newest session from the start", async () => {
     const { follower, batches, statuses } = follow(deps);
     await follower.poll();
     expect(batches).toHaveLength(1);
-    expect(batches[0].map((event) => event.mapKey)).toEqual(["interchange", "streets-of-tarkov"]);
+    expect(mapKeys(batches[0])).toEqual(["interchange", "streets-of-tarkov"]);
     expect(last(statuses)).toEqual({ state: "watching", session: NEW });
 });
 
@@ -76,7 +79,7 @@ test("only new text on next poll", async () => {
     entries.set(appLog(NEW), `${entries.get(appLog(NEW))}${line("16:00:00.000", "rezerv_base_preset")}`);
     await follower.poll();
     expect(batches).toHaveLength(2);
-    expect(batches[1].map((event) => event.mapKey)).toEqual(["reserve"]);
+    expect(mapKeys(batches[1])).toEqual(["reserve"]);
 });
 
 test("switches to a newer session", async () => {
@@ -88,7 +91,7 @@ test("switches to a newer session", async () => {
     entries.set(`${ROOT}\\${NEWER}`, [`${NEWER.slice(4)} application_000.log`]);
     entries.set(appLog(NEWER), line("08:01:00.000", "customs_preset").repeat(3));
     await follower.poll();
-    expect(batches[1].map((event) => event.mapKey)).toEqual(["customs", "customs", "customs"]);
+    expect(mapKeys(batches[1])).toEqual(["customs", "customs", "customs"]);
     expect(last(statuses)).toEqual({ state: "watching", session: NEWER });
 });
 
@@ -124,4 +127,47 @@ test("no sessions yet", async () => {
     await follower.poll();
     expect(batches).toHaveLength(0);
     expect(last(statuses)).toEqual({ state: "watching" });
+});
+
+const TASK = "5936d90786f7742b1420ba5b";
+const pushLog = (session: string) => `${ROOT}\\${session}\\${session.slice(4)} push-notifications_000.log`;
+const pushBlock = (time: string, type: number, key: string) =>
+    `2026-12-11 ${time}|1.3.5.1.48982|Info|push-notifications|Got notification | ChatMessageReceived\n` +
+    JSON.stringify(
+        { type: "new_message", dialogId: "<masked>", message: { type, templateId: `${TASK} ${key}` } },
+        null,
+        2,
+    ) +
+    "\n";
+
+function sessionWithPush(push: string) {
+    return fakeFiles({
+        [ROOT]: [NEW],
+        [`${ROOT}\\${NEW}`]: [`${NEW.slice(4)} application_000.log`, `${NEW.slice(4)} push-notifications_000.log`],
+        [appLog(NEW)]: "",
+        [pushLog(NEW)]: push,
+    });
+}
+
+test("emits quest events", async () => {
+    const { deps } = sessionWithPush(pushBlock("14:30:00.000", 10, "description"));
+    const { follower, batches } = follow(deps);
+    await follower.poll();
+    expect(batches).toEqual([
+        [{ type: "questAccepted", taskId: TASK, at: new Date("2026-12-11T14:30:00.000").getTime() }],
+    ]);
+});
+
+test("re-reads an unfinished push block", async () => {
+    const full = pushBlock("14:30:00.000", 12, "successMessageText");
+    const { entries, deps } = sessionWithPush(full.slice(0, full.length - 30));
+    const { follower, batches } = follow(deps);
+    await follower.poll();
+    expect(batches).toHaveLength(0);
+    entries.set(pushLog(NEW), full);
+    await follower.poll();
+    await follower.poll();
+    expect(batches).toEqual([
+        [{ type: "questTurnedIn", taskId: TASK, at: new Date("2026-12-11T14:30:00.000").getTime() }],
+    ]);
 });
