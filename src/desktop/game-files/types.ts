@@ -12,3 +12,12 @@ export type LogStatus = {
     session?: string;
     message?: string;
 };
+
+// A quest message from the push-notifications log. `at` is the log time in epoch milliseconds.
+export type QuestEvent = {
+    type: "questAccepted" | "questTurnedIn";
+    taskId: string;
+    at: number;
+};
+
+export type GameEvent = RaidMapLoaded | QuestEvent;
