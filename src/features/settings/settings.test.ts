@@ -24,7 +24,11 @@ import {
 import { localStorageReadJson } from "#src/utils/local-storage";
 import type { GameModeSettings } from "#src/types/settings";
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+    localStorage.clear();
+    // These tests were written with PvP ("regular") as the active game mode
+    localStorage.setItem("gameMode", '"regular"');
+});
 afterEach(() => {
     rstest.unstubAllGlobals();
 });
@@ -155,7 +159,7 @@ describe("persisted settings", () => {
         expect(state.regular.workbench).toBe(3);
         expect(state.regular.useTarkovTracker).toBe(false);
         expect(state.pve.playerLevel).toBe(79);
-        expect(state.gameMode).toBe("regular");
+        expect(state.gameMode).toBe("pve");
         expect(state.Ti).toBe(0.03);
     });
 

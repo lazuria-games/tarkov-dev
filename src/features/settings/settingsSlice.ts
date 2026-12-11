@@ -27,7 +27,7 @@ export function localStorageReadJsonGameMode<K extends keyof GameModeSettings>(
     key: K,
     defaultValue: GameModeSettings[K],
 ): GameModeSettings[K] {
-    const gameMode = localStorageReadJson("gameMode", "regular", gameModeSchema);
+    const gameMode = localStorageReadJson("gameMode", "pve", gameModeSchema);
     const stored: unknown = localStorageReadJson(`${gameMode}Settings`, null, unknownJsonSchema);
     if (
         !stored ||
@@ -46,7 +46,7 @@ export function localStorageWriteJsonGameMode<K extends keyof GameModeSettings>(
     key: K,
     value: GameModeSettings[K],
 ): void {
-    const gameMode = localStorageReadJson("gameMode", "regular", gameModeSchema);
+    const gameMode = localStorageReadJson("gameMode", "pve", gameModeSchema);
     const stored = localStorageReadJson(`${gameMode}Settings`, {}, z.record(z.string(), z.unknown()));
     const settings = parseGameModeSettings({ ...stored, [key]: value });
     localStorageWriteJson(`${gameMode}Settings`, settings);
@@ -108,7 +108,7 @@ export function createInitialSettingsState(): SettingsState {
         "pvp-season": readMode("pvp-season", legacySettings),
         "hideRemoteControl": localStorageReadJson("hide-remote-control", false, z.boolean()),
         "playerPosition": localStorageReadJson("playerPosition", null, playerPositionSchema.nullable()),
-        "gameMode": localStorageReadJson("gameMode", "regular", gameModeSchema),
+        "gameMode": localStorageReadJson("gameMode", "pve", gameModeSchema),
         "Ti": localStorageReadJson("Ti", 0.03, z.number().nonnegative()),
         "Tr": localStorageReadJson("Tr", 0.03, z.number().nonnegative()),
         "fleaEnabled": localStorageReadJson("fleaEnabled", true, z.boolean()),
