@@ -348,6 +348,7 @@ $RECYCLE.BIN/
 # End of https://www.toptal.com/developers/gitignore/api/node,macos,react,windows,jetbrains,visualstudiocode
 
 build/
+build-desktop/
 public/maps/*_thumb.jpg
 src/data/contributors.json
 src/data/supported-languages.json

@@ -25,7 +25,13 @@
         "preview": "pnpm dlx serve build -l 3001 -s",
         "critical": "node scripts/critical.mjs",
         "lint": "eslint src",
-        "prepare": "husky"
+        "prepare": "husky",
+        "tauri": "tauri",
+        "desktop:prepare-data": "node scripts/update-props.mjs && node scripts/get-supported-languages.mjs",
+        "desktop:web-dev": "pnpm run desktop:prepare-data && rsbuild dev -c rsbuild.desktop.config.ts",
+        "desktop:web-build": "pnpm run desktop:prepare-data && rsbuild build -c rsbuild.desktop.config.ts",
+        "desktop:dev": "tauri dev",
+        "desktop:build": "tauri build"
     },
     "devDependencies": {
         "@eslint-react/eslint-plugin": "^5.28.0",
@@ -34,6 +40,7 @@
         "@rsbuild/plugin-react": "^2.1.1",
         "@rsbuild/plugin-svgr": "^2.0.5",
         "@rstest/core": "^0.12.3",
+        "@tauri-apps/cli": "^2.13.0",
         "@testing-library/dom": "^10.4.2",
         "@testing-library/jest-dom": "^7.0.1",
         "@testing-library/react": "^16.3.3",
@@ -62,6 +69,8 @@
         "@mui/material": "^9.5.0",
         "@mui/x-tree-view": "^9.15.0",
         "@reduxjs/toolkit": "^2.13.0",
+        "@tauri-apps/api": "^2.13.0",
+        "@tauri-apps/plugin-window-state": "~2.5.1",
         "clsx": "^2.1.1",
         "dayjs": "^1.11.23",
         "fast-deep-equal": "^3.1.3",
