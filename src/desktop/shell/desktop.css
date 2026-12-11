@@ -1,0 +1,44 @@
+/* The fork's map page sizes itself to the window height minus `.navigation`,
+   so the whole top bar carries that class. */
+.desktop-bar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 12px;
+    background-color: #000;
+    border-bottom: 1px solid #333;
+    font-size: 14px;
+}
+
+.desktop-tab {
+    padding: 4px 10px;
+    border-bottom: 2px solid #9a8866;
+    font-weight: bold;
+}
+
+.desktop-map-select {
+    padding: 2px 4px;
+    color: inherit;
+    background-color: #1b1919;
+    border: 1px solid #444;
+}
+
+.desktop-status {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #b8b8b8;
+}
+
+.desktop-status-problem {
+    color: #f2a93b;
+}
+
+.desktop-settings-button {
+    padding: 2px 8px;
+    color: inherit;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #444;
+}
