@@ -12,8 +12,17 @@
 
 .desktop-tab {
     padding: 4px 10px;
-    border-bottom: 2px solid #9a8866;
     font-weight: bold;
+    color: #b8b8b8;
+    cursor: pointer;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+}
+
+.desktop-tab-active {
+    color: inherit;
+    border-bottom-color: #9a8866;
 }
 
 .desktop-map-select {

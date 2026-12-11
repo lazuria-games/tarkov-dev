@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
@@ -22,6 +22,7 @@ import { useFollowRaid } from "./use-follow-raid";
 import "./desktop.css";
 
 const MapPage = React.lazy(() => import("../../pages/map/index.jsx"));
+const QuestsPage = React.lazy(() => import("../quests/QuestsPage"));
 
 const FALLBACK_MAP = "customs";
 
@@ -51,6 +52,12 @@ export default function DesktopApp() {
 
     const mapName = useCallback((mapKey: string) => maps.find((map) => map.key === mapKey)?.name ?? mapKey, [maps]);
     const currentMap = /^\/map\/([^/]+)/.exec(location.pathname)?.[1] ?? "";
+    // The Map tab goes back to the map last shown.
+    const lastMapRef = useRef(FALLBACK_MAP);
+    if (currentMap) {
+        lastMapRef.current = currentMap;
+    }
+    const onQuests = location.pathname === "/quests";
 
     useEffect(() => {
         let cancelled = false;
@@ -159,9 +166,23 @@ export default function DesktopApp() {
         <>
             <WindowFocusHandler />
             <div className="desktop-bar navigation">
-                <span className="desktop-tab">Map</span>
+                <button
+                    type="button"
+                    className={`desktop-tab${onQuests ? "" : " desktop-tab-active"}`}
+                    onClick={() => navigate(`/map/${lastMapRef.current}`)}
+                >
+                    Map
+                </button>
+                <button
+                    type="button"
+                    className={`desktop-tab${onQuests ? " desktop-tab-active" : ""}`}
+                    onClick={() => navigate("/quests")}
+                >
+                    Quests
+                </button>
                 <select
                     className="desktop-map-select"
+                    hidden={onQuests}
                     aria-label="Map"
                     value={currentMap}
                     onChange={(event) => navigate(`/map/${event.target.value}`)}
@@ -183,6 +204,14 @@ export default function DesktopApp() {
                     element={
                         <Suspense fallback={<Loading />}>
                             <MapPage />
+                        </Suspense>
+                    }
+                />
+                <Route
+                    path="/quests"
+                    element={
+                        <Suspense fallback={<Loading />}>
+                            <QuestsPage />
                         </Suspense>
                     }
                 />

@@ -1,0 +1,70 @@
+.desktop-quests {
+    box-sizing: border-box;
+    height: calc(100vh - var(--desktop-bar-height, 42px));
+    padding: 12px 16px 24px;
+    overflow-y: auto;
+}
+
+.desktop-quests-filters {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.desktop-quests-hint {
+    margin-bottom: 12px;
+    color: #b8b8b8;
+}
+
+.desktop-quests-trader {
+    margin: 16px 0 6px;
+    font-size: 15px;
+    font-weight: bold;
+    color: #9a8866;
+}
+
+.desktop-quest-summary {
+    display: flex;
+    flex: 1;
+    gap: 12px;
+    align-items: center;
+}
+
+.desktop-quest-name {
+    flex: 1;
+}
+
+.desktop-quest-badge {
+    padding: 1px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+    border: 1px solid #555;
+    border-radius: 10px;
+}
+
+.desktop-quest-badge-accepted,
+.desktop-quest-badge-readyToTurnIn {
+    color: #e5e200;
+    border-color: #e5e200;
+}
+
+.desktop-quest-badge-turnedIn {
+    color: #7bc47f;
+    border-color: #7bc47f;
+}
+
+.desktop-quest-badge-failed {
+    color: #f2a93b;
+    border-color: #f2a93b;
+}
+
+.desktop-objective {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.desktop-objective-text {
+    flex: 1;
+}
