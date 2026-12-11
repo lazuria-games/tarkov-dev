@@ -1,0 +1,45 @@
+import type { LogStatus, RaidMapLoaded } from "./game-files/types";
+import { DEFAULT_LOGS_DIR, type DesktopSettings } from "./persistence";
+
+export type DesktopState = {
+    settings: DesktopSettings;
+    raid: { mapKey: string; raw: string; at: string } | null;
+    lastUnknownMap: string | null;
+    logStatus: LogStatus;
+};
+
+export type DesktopAction =
+    | { type: "settingsLoaded" | "logsDirChanged"; settings: DesktopSettings }
+    | { type: "raidEvents"; events: RaidMapLoaded[] }
+    | { type: "logStatus"; status: LogStatus };
+
+export const initialDesktopState: DesktopState = {
+    settings: { logsDir: DEFAULT_LOGS_DIR },
+    raid: null,
+    lastUnknownMap: null,
+    logStatus: { state: "idle" },
+};
+
+export function desktopReducer(state: DesktopState, action: DesktopAction): DesktopState {
+    switch (action.type) {
+        case "settingsLoaded":
+        case "logsDirChanged":
+            return { ...state, settings: action.settings };
+        case "logStatus":
+            return { ...state, logStatus: action.status };
+        case "raidEvents": {
+            if (action.events.length === 0) {
+                return state;
+            }
+            // The last event with a known map moves the app there. An unknown map at the end
+            // of the batch is only reported; the app stays on the map it shows.
+            const known = [...action.events].reverse().find((event) => event.mapKey !== null);
+            const lastEvent = action.events[action.events.length - 1];
+            return {
+                ...state,
+                raid: known ? { mapKey: known.mapKey as string, raw: known.raw, at: known.at } : state.raid,
+                lastUnknownMap: lastEvent.mapKey === null ? lastEvent.raw : null,
+            };
+        }
+    }
+}
