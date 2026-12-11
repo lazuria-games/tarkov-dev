@@ -1,13 +1,21 @@
-import React, { Suspense, useCallback, useEffect, useReducer, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import Loading from "../../components/loading/index.jsx";
 import { useMapImagesSortedArray } from "../../features/maps/index.js";
+import useQuestsData from "../../features/quests/index.js";
 import WindowFocusHandler from "../../modules/window-focus-handler.mjs";
 import { desktopReducer, initialDesktopState } from "../desktop-state";
+import { readQuestHistory } from "../game-files/log-history";
 import { LogFollower } from "../game-files/log-follower";
 import { listDir, readAppended, setReadRoots } from "../game-files/tauri-bridge";
-import { type DesktopSettings, loadDesktopSettings, saveDesktopSettings } from "../persistence";
+import type { GameEvent, QuestEvent } from "../game-files/types";
+import { type DesktopSettings, loadPersisted, savePersisted } from "../persistence";
+import type { DesktopDispatch, DesktopRootState } from "../store";
+import { selectTrackerView } from "../tracker/selectors";
+import { factionSet, logEventsReceived, pinsComputed, progressImported, trackerLoaded } from "../tracker/trackerSlice";
+import type { Faction } from "../tracker/types";
 import SettingsDialog from "./SettingsDialog";
 import StatusStrip from "./StatusStrip";
 import { useFollowRaid } from "./use-follow-raid";
@@ -19,9 +27,23 @@ const FALLBACK_MAP = "customs";
 
 type MapImage = { key: string; name: string; projection?: string };
 
+// How long to wait after the last change before writing progress.json.
+const SAVE_DELAY_MS = 500;
+
+const isQuestEvent = (event: GameEvent): event is QuestEvent => event.type !== "raidMapLoaded";
+
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
+
 export default function DesktopApp() {
     const [state, dispatch] = useReducer(desktopReducer, initialDesktopState);
     const [settingsLoaded, setSettingsLoaded] = useState(false);
+    // False when progress.json could not be read: then nothing is saved over it.
+    const [canSave, setCanSave] = useState(false);
+    const reduxDispatch = useDispatch<DesktopDispatch>();
+    const tracker = useSelector((root: DesktopRootState) => root.tracker);
+    const view = useSelector(selectTrackerView);
+    // Loads quests even while the map page isn't open; the tracker needs them.
+    useQuestsData();
     const [settingsOpen, setSettingsOpen] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
@@ -32,10 +54,12 @@ export default function DesktopApp() {
 
     useEffect(() => {
         let cancelled = false;
-        loadDesktopSettings()
-            .then((settings) => {
+        loadPersisted()
+            .then((file) => {
                 if (!cancelled) {
-                    dispatch({ type: "settingsLoaded", settings });
+                    dispatch({ type: "settingsLoaded", settings: file.settings });
+                    reduxDispatch(trackerLoaded(file.tracker));
+                    setCanSave(true);
                 }
             })
             .catch((error) => dispatch({ type: "logStatus", status: { state: "error", message: String(error) } }))
@@ -43,7 +67,7 @@ export default function DesktopApp() {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [reduxDispatch]);
 
     // (Re)start following the logs whenever the folder changes.
     const logsDir = state.settings.logsDir;
@@ -58,10 +82,23 @@ export default function DesktopApp() {
                 if (cancelled) {
                     return;
                 }
+                const deps = { listDir, readAppended };
+                // Rebuild quest history from every session; duplicates are dropped by the slice.
+                readQuestHistory(deps, logsDir)
+                    .then((events) => !cancelled && reduxDispatch(logEventsReceived(events)))
+                    .catch((error) =>
+                        dispatch({ type: "logStatus", status: { state: "error", message: String(error) } }),
+                    );
                 follower = new LogFollower(
-                    { listDir, readAppended },
+                    deps,
                     logsDir,
-                    (events) => dispatch({ type: "raidEvents", events }),
+                    (events) => {
+                        dispatch({ type: "raidEvents", events });
+                        const questEvents = events.filter(isQuestEvent);
+                        if (questEvents.length > 0) {
+                            reduxDispatch(logEventsReceived(questEvents));
+                        }
+                    },
                     (status) => dispatch({ type: "logStatus", status }),
                 );
                 follower.start();
@@ -71,21 +108,51 @@ export default function DesktopApp() {
             cancelled = true;
             follower?.stop();
         };
-    }, [settingsLoaded, logsDir]);
+    }, [settingsLoaded, logsDir, reduxDispatch]);
+
+    // The fork's quests selector reads the pinned objectives from the tracker slice.
+    useEffect(() => {
+        if (!sameIds(view.shownObjectiveIds, tracker.shownObjectiveIds)) {
+            reduxDispatch(pinsComputed(view.shownObjectiveIds));
+        }
+    }, [view.shownObjectiveIds, tracker.shownObjectiveIds, reduxDispatch]);
+
+    // Write progress.json shortly after the last change, once it has been read.
+    const settings = state.settings;
+    const trackerData = tracker.data;
+    useEffect(() => {
+        if (!canSave || !tracker.loaded) {
+            return;
+        }
+        const timer = setTimeout(() => {
+            savePersisted({ settings, tracker: trackerData }).catch((error) =>
+                dispatch({
+                    type: "logStatus",
+                    status: { state: "error", message: `progress not saved: ${String(error)}` },
+                }),
+            );
+        }, SAVE_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, [canSave, tracker.loaded, settings, trackerData]);
+
+    const questCounts = useMemo(() => {
+        let accepted = 0;
+        for (const status of view.statuses.values()) {
+            if (status.state === "accepted" || status.state === "readyToTurnIn") {
+                accepted++;
+            }
+        }
+        return { accepted, unknownEvents: view.unknownEventCount };
+    }, [view]);
 
     // A new raid on a known map moves the app to that map; the user may then look elsewhere.
     const raid = state.raid;
     useFollowRaid(raid);
 
-    const saveSettings = (settings: DesktopSettings) => {
+    const saveSettings = (next: DesktopSettings, faction: Faction) => {
         setSettingsOpen(false);
-        saveDesktopSettings(settings).catch((error) =>
-            dispatch({
-                type: "logStatus",
-                status: { state: "error", message: `settings not saved: ${String(error)}` },
-            }),
-        );
-        dispatch({ type: "logsDirChanged", settings });
+        dispatch({ type: "logsDirChanged", settings: next });
+        reduxDispatch(factionSet(faction));
     };
 
     return (
@@ -105,7 +172,7 @@ export default function DesktopApp() {
                         </option>
                     ))}
                 </select>
-                <StatusStrip state={state} mapName={mapName} />
+                <StatusStrip state={state} mapName={mapName} quests={questCounts} />
                 <button type="button" className="desktop-settings-button" onClick={() => setSettingsOpen(true)}>
                     ⚙ Settings
                 </button>
@@ -126,8 +193,10 @@ export default function DesktopApp() {
                 <SettingsDialog
                     open
                     settings={state.settings}
+                    faction={trackerData.faction}
                     onClose={() => setSettingsOpen(false)}
                     onSave={saveSettings}
+                    onImport={(progress) => reduxDispatch(progressImported(progress))}
                 />
             )}
         </>

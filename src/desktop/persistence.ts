@@ -41,13 +41,3 @@ export async function loadPersisted(): Promise<PersistedFile> {
 export function savePersisted(file: PersistedFile): Promise<void> {
     return saveState(serializePersisted(file));
 }
-
-// Stage 1 API, kept until the shell saves the whole file. Saving keeps the tracker part.
-export async function loadDesktopSettings(): Promise<DesktopSettings> {
-    return (await loadPersisted()).settings;
-}
-
-export async function saveDesktopSettings(settings: DesktopSettings): Promise<void> {
-    const current = await loadPersisted();
-    return savePersisted({ ...current, settings });
-}

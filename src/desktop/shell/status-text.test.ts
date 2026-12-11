@@ -27,3 +27,11 @@ test("error and unknown map", () => {
     };
     expect(statusText(state, name)).toBe("Logs: error — outside-roots · Unknown map: hideout_preset");
 });
+
+test("quest counts", () => {
+    const state = { ...initialDesktopState, logStatus: { state: "watching" as const, session: "s" } };
+    expect(statusText(state, name, { accepted: 3, unknownEvents: 2 })).toBe(
+        "Logs: watching · Quests: 3 accepted · 2 log events for unknown quests",
+    );
+    expect(statusText(state, name, { accepted: 0, unknownEvents: 0 })).toBe("Logs: watching · Quests: 0 accepted");
+});

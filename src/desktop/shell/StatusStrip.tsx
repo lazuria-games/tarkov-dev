@@ -1,13 +1,20 @@
 import type { DesktopState } from "../desktop-state";
 
+export type QuestCounts = { accepted: number; unknownEvents: number };
+
 type Props = {
     state: DesktopState;
     mapName: (mapKey: string) => string;
+    quests?: QuestCounts;
 };
 
 const timeOf = (at: string) => at.slice(11, 16);
 
-export function statusText({ logStatus, raid, lastUnknownMap }: DesktopState, mapName: (key: string) => string) {
+export function statusText(
+    { logStatus, raid, lastUnknownMap }: DesktopState,
+    mapName: (key: string) => string,
+    quests?: QuestCounts,
+) {
     const parts: string[] = [];
     switch (logStatus.state) {
         case "idle":
@@ -29,14 +36,20 @@ export function statusText({ logStatus, raid, lastUnknownMap }: DesktopState, ma
     if (lastUnknownMap) {
         parts.push(`Unknown map: ${lastUnknownMap}`);
     }
+    if (quests) {
+        parts.push(`Quests: ${quests.accepted} accepted`);
+        if (quests.unknownEvents > 0) {
+            parts.push(`${quests.unknownEvents} log events for unknown quests`);
+        }
+    }
     return parts.join(" · ");
 }
 
-export default function StatusStrip({ state, mapName }: Props) {
+export default function StatusStrip({ state, mapName, quests }: Props) {
     const problem = state.logStatus.state === "missing-folder" || state.logStatus.state === "error";
     return (
         <div className={`desktop-status${problem ? " desktop-status-problem" : ""}`} role="status">
-            {statusText(state, mapName)}
+            {statusText(state, mapName, quests)}
         </div>
     );
 }
