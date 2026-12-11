@@ -34,4 +34,7 @@ test("quest counts", () => {
         "Logs: watching · Quests: 3 accepted · 2 log events for unknown quests",
     );
     expect(statusText(state, name, { accepted: 0, unknownEvents: 0 })).toBe("Logs: watching · Quests: 0 accepted");
+    expect(statusText(state, name, { accepted: 1, unknownEvents: 1 })).toBe(
+        "Logs: watching · Quests: 1 accepted · 1 log event for an unknown quest",
+    );
 });

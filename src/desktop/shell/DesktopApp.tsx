@@ -5,6 +5,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 import Loading from "../../components/loading/index.jsx";
 import { useMapImagesSortedArray } from "../../features/maps/index.js";
 import useQuestsData from "../../features/quests/index.js";
+import useTradersData from "../../features/traders/index.js";
 import WindowFocusHandler from "../../modules/window-focus-handler.mjs";
 import { desktopReducer, initialDesktopState } from "../desktop-state";
 import { readQuestHistory } from "../game-files/log-history";
@@ -43,8 +44,10 @@ export default function DesktopApp() {
     const reduxDispatch = useDispatch<DesktopDispatch>();
     const tracker = useSelector((root: DesktopRootState) => root.tracker);
     const view = useSelector(selectTrackerView);
-    // Loads quests even while the map page isn't open; the tracker needs them.
+    // Loads quests even while the map page isn't open; the tracker needs them. The quests
+    // selector takes trader names from the traders data, which the map page doesn't load.
     useQuestsData();
+    useTradersData();
     const [settingsOpen, setSettingsOpen] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();

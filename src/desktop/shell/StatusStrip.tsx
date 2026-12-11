@@ -39,7 +39,11 @@ export function statusText(
     if (quests) {
         parts.push(`Quests: ${quests.accepted} accepted`);
         if (quests.unknownEvents > 0) {
-            parts.push(`${quests.unknownEvents} log events for unknown quests`);
+            parts.push(
+                quests.unknownEvents === 1
+                    ? "1 log event for an unknown quest"
+                    : `${quests.unknownEvents} log events for unknown quests`,
+            );
         }
     }
     return parts.join(" · ");

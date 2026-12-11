@@ -68,3 +68,10 @@
 .desktop-objective-text {
     flex: 1;
 }
+
+/* The fork's MUI theme is in light mode; give the quest rows the site's dark panel look. */
+.desktop-quests .MuiAccordion-root {
+    color: inherit;
+    background-color: var(--color-gunmetal-dark);
+    border-bottom: 1px solid #333;
+}

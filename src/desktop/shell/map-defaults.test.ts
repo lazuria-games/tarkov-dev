@@ -4,16 +4,30 @@ import { seedMapSettings } from "./map-defaults";
 
 afterEach(() => localStorage.clear());
 
+const stored = () => JSON.parse(localStorage.getItem("savedMapSettings") ?? "null");
+
 test("seeds only-active on first run", () => {
     seedMapSettings(localStorage);
-    const stored = JSON.parse(localStorage.getItem("savedMapSettings") ?? "null");
-    expect(stored.showOnlyActiveTasks).toBe(true);
-    expect(stored.hiddenTasks).toEqual([]);
+    expect(stored().showOnlyActiveTasks).toBe(true);
+    expect(stored().hiddenTasks).toEqual([]);
 });
 
-test("keeps the player's setting", () => {
-    const existing = JSON.stringify({ showOnlyActiveTasks: false, hiddenTasks: ["q1"] });
-    localStorage.setItem("savedMapSettings", existing);
+test("turns only-active on once for settings saved before the tracker", () => {
+    localStorage.setItem("savedMapSettings", JSON.stringify({ showOnlyActiveTasks: false, hiddenTasks: ["q1"] }));
     seedMapSettings(localStorage);
-    expect(localStorage.getItem("savedMapSettings")).toBe(existing);
+    expect(stored()).toEqual({ showOnlyActiveTasks: true, hiddenTasks: ["q1"] });
+});
+
+test("keeps the player's later choice", () => {
+    seedMapSettings(localStorage);
+    const turnedOff = JSON.stringify({ ...stored(), showOnlyActiveTasks: false });
+    localStorage.setItem("savedMapSettings", turnedOff);
+    seedMapSettings(localStorage);
+    expect(localStorage.getItem("savedMapSettings")).toBe(turnedOff);
+});
+
+test("replaces unreadable settings", () => {
+    localStorage.setItem("savedMapSettings", "{not json");
+    seedMapSettings(localStorage);
+    expect(stored().showOnlyActiveTasks).toBe(true);
 });
