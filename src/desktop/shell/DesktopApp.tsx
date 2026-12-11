@@ -10,6 +10,7 @@ import { listDir, readAppended, setReadRoots } from "../game-files/tauri-bridge"
 import { type DesktopSettings, loadDesktopSettings, saveDesktopSettings } from "../persistence";
 import SettingsDialog from "./SettingsDialog";
 import StatusStrip from "./StatusStrip";
+import { useFollowRaid } from "./use-follow-raid";
 import "./desktop.css";
 
 const MapPage = React.lazy(() => import("../../pages/map/index.jsx"));
@@ -72,13 +73,9 @@ export default function DesktopApp() {
         };
     }, [settingsLoaded, logsDir]);
 
-    // A raid loading a known map moves the app to that map.
+    // A new raid on a known map moves the app to that map; the user may then look elsewhere.
     const raid = state.raid;
-    useEffect(() => {
-        if (raid) {
-            navigate(`/map/${raid.mapKey}`);
-        }
-    }, [raid, navigate]);
+    useFollowRaid(raid);
 
     const saveSettings = (settings: DesktopSettings) => {
         setSettingsOpen(false);
