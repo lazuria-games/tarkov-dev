@@ -1,3 +1,4 @@
+import { sanitizeLabelSet } from "../labels/labels";
 import { cleanImported, isPlainObject } from "./import";
 import { emptyTrackerData, FACTIONS, MANUAL_STATES, type Faction, type ManualState, type TrackerData } from "./types";
 import type { QuestEvent } from "../game-files/types";
@@ -49,5 +50,11 @@ export function sanitizeTrackerData(raw: unknown): TrackerData {
     if (isPlainObject(raw.imported)) {
         data.imported = cleanImported({ done: raw.imported.done, owned: raw.imported.owned });
     }
+    if (Array.isArray(raw.tracked)) {
+        data.tracked = raw.tracked.filter(
+            (id, index, all): id is string => typeof id === "string" && all.indexOf(id) === index,
+        );
+    }
+    data.groups = sanitizeLabelSet(raw.groups);
     return data;
 }

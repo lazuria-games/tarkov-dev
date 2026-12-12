@@ -3,11 +3,13 @@ import { expect, test } from "@rstest/core";
 import { emptyFirData } from "./fir/types";
 import { DEFAULT_LOGS_DIR, exportFileName, parsePersisted, parseProgressFile, serializePersisted } from "./persistence";
 import { emptyTrackerData } from "./tracker/types";
+import { defaultViews } from "./views/types";
 
 const defaults = {
     settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
     tracker: emptyTrackerData,
     fir: emptyFirData,
+    views: defaultViews,
 };
 
 test("defaults when there is no file or it is broken", () => {
@@ -21,6 +23,7 @@ test("reads a version 1 file", () => {
         settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         tracker: emptyTrackerData,
         fir: emptyFirData,
+        views: defaultViews,
     });
 });
 
@@ -48,23 +51,47 @@ test("drops malformed tracker fields", () => {
 
 test("round trip", () => {
     const file = {
-        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
+        settings: { logsDir: "D:\\Logs", screenshotsDir: "E:\\Shots" },
         tracker: {
-            ...emptyTrackerData,
             faction: "BEAR" as const,
             events: [{ type: "questTurnedIn" as const, taskId: "5936d90786f7742b1420ba5b", at: 9 }],
+            marks: { q2: { state: "failed" as const, at: 8 } },
+            ticked: ["o1"],
+            pinOverrides: { o2: "shown" as const },
+            imported: { done: ["q3"], owned: { d1: 2 } },
+            tracked: ["q1"],
+            groups: { labels: [{ id: "g1", name: "Keys" }], assigned: { q1: ["g1"] } },
         },
-        fir: { built: { gen: 2 }, owned: { r: 3 }, showNonFir: true },
+        fir: {
+            built: { gen: 2 },
+            owned: { r: 3 },
+            showNonFir: true,
+            categories: { labels: [{ id: "c1", name: "Ammo" }], assigned: { bolts: ["c1"] } },
+        },
+        views: {
+            quests: {
+                groupBy: "group" as const,
+                state: "failed" as const,
+                map: "customs",
+                trader: "t1",
+                group: "g1",
+                trackedOnly: true,
+                firOnly: true,
+                collapsed: ["map:woods"],
+            },
+            fir: { groupBy: "custom" as const, collapsed: ["cat:keys"] },
+        },
     };
     expect(parsePersisted(serializePersisted(file))).toEqual(file);
 });
 
 test("file format", () => {
     expect(JSON.parse(serializePersisted(defaults))).toEqual({
-        version: 3,
+        version: 4,
         settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
         tracker: emptyTrackerData,
         fir: emptyFirData,
+        views: defaultViews,
     });
 });
 
@@ -92,7 +119,7 @@ test("drops malformed fir fields", () => {
         settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         fir: { built: { a: 0, b: 2, c: "x" }, owned: "x", showNonFir: 1 },
     });
-    expect(parsePersisted(text).fir).toEqual({ built: { b: 2 }, owned: {}, showNonFir: false });
+    expect(parsePersisted(text).fir).toEqual({ ...emptyFirData, built: { b: 2 } });
 });
 
 test("export file name uses the local date", () => {
@@ -108,8 +135,8 @@ test("rejects a file that isn't the app's", () => {
 });
 
 test("rejects a newer version", () => {
-    expect(() => parseProgressFile('{"version":4,"settings":{}}')).toThrow(
-        "Made by a newer version of the app (file version 4).",
+    expect(() => parseProgressFile('{"version":5,"settings":{}}')).toThrow(
+        "Made by a newer version of the app (file version 5).",
     );
 });
 
@@ -117,7 +144,8 @@ test("reads an exported file", () => {
     const file = {
         settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         tracker: { ...emptyTrackerData, faction: "USEC" as const },
-        fir: { built: { gen: 1 }, owned: { r: 2 }, showNonFir: true },
+        fir: { ...emptyFirData, built: { gen: 1 }, owned: { r: 2 }, showNonFir: true },
+        views: { ...defaultViews, fir: { groupBy: "none" as const, collapsed: [] } },
     };
     expect(parseProgressFile(serializePersisted(file))).toEqual(file);
 });
@@ -130,4 +158,58 @@ test("reads the screenshots folder", () => {
     expect(read(undefined)).toBeNull();
     expect(read("  ")).toBeNull();
     expect(read(7)).toBeNull();
+});
+
+test("a version 3 file keeps everything and starts without labels", () => {
+    const text = JSON.stringify({
+        version: 3,
+        settings: { logsDir: "D:\\Logs", screenshotsDir: "E:\\Shots" },
+        tracker: {
+            faction: "BEAR",
+            events: [{ type: "questAccepted", taskId: "5936d90786f7742b1420ba5b", at: 7 }],
+            marks: { q2: { state: "failed", at: 8 } },
+            ticked: ["o1"],
+            pinOverrides: { o2: "shown" },
+            imported: { done: ["q3"], owned: { d1: 2 } },
+        },
+        fir: { built: { gen: 2 }, owned: { r: 3 }, showNonFir: true },
+    });
+    expect(parsePersisted(text)).toEqual({
+        settings: { logsDir: "D:\\Logs", screenshotsDir: "E:\\Shots" },
+        tracker: {
+            faction: "BEAR",
+            events: [{ type: "questAccepted", taskId: "5936d90786f7742b1420ba5b", at: 7 }],
+            marks: { q2: { state: "failed", at: 8 } },
+            ticked: ["o1"],
+            pinOverrides: { o2: "shown" },
+            imported: { done: ["q3"], owned: { d1: 2 } },
+            tracked: [],
+            groups: { labels: [], assigned: {} },
+        },
+        fir: { built: { gen: 2 }, owned: { r: 3 }, showNonFir: true, categories: { labels: [], assigned: {} } },
+        views: defaultViews,
+    });
+});
+
+test("drops damaged tracked quests", () => {
+    const text = JSON.stringify({
+        version: 4,
+        settings: { logsDir: "D:\\Logs" },
+        tracker: { tracked: ["q1", 2, "q1"] },
+    });
+    expect(parsePersisted(text).tracker.tracked).toEqual(["q1"]);
+});
+
+test("a damaged label part loses only itself", () => {
+    const text = JSON.stringify({
+        version: 4,
+        settings: { logsDir: "D:\\Logs" },
+        tracker: { ticked: ["o1"], groups: "x" },
+        fir: { owned: { r: 1 }, categories: 5 },
+    });
+    const file = parsePersisted(text);
+    expect(file.tracker.ticked).toEqual(["o1"]);
+    expect(file.tracker.groups).toEqual({ labels: [], assigned: {} });
+    expect(file.fir.owned).toEqual({ r: 1 });
+    expect(file.fir.categories).toEqual({ labels: [], assigned: {} });
 });

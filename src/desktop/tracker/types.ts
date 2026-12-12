@@ -1,4 +1,5 @@
 import type { QuestEvent } from "../game-files/types";
+import { emptyLabelSet, type LabelSet } from "../labels/types";
 
 export type Faction = "USEC" | "BEAR";
 export const FACTIONS: Faction[] = ["USEC", "BEAR"];
@@ -24,6 +25,8 @@ export type TrackerData = {
     ticked: string[];
     pinOverrides: Record<string, PinOverride>;
     imported: ImportedProgress | null;
+    tracked: string[]; // quest ids the player starred
+    groups: LabelSet; // the player's quest groups
 };
 
 export const emptyTrackerData: TrackerData = {
@@ -33,6 +36,8 @@ export const emptyTrackerData: TrackerData = {
     ticked: [],
     pinOverrides: {},
     imported: null,
+    tracked: [],
+    groups: emptyLabelSet,
 };
 
 // The fields the tracker reads from the store's quest objects (state.quests.data.tasks).

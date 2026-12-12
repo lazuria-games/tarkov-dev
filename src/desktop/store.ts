@@ -14,6 +14,7 @@ import settingsReducer from "#src/features/settings/settingsSlice";
 import { firReducer } from "./fir/firSlice";
 import { positionReducer } from "./position/positionSlice";
 import { trackerReducer } from "./tracker/trackerSlice";
+import { viewsReducer } from "./views/viewsSlice";
 
 // The website's store (src/store.ts) plus the quest tracker. store.test.ts fails when the
 // website gains a slice this list lacks.
@@ -33,6 +34,7 @@ const desktopStore = configureStore({
         tracker: trackerReducer,
         fir: firReducer,
         position: positionReducer,
+        views: viewsReducer,
     },
     middleware: (getDefaultMiddleware) =>
         getDefaultMiddleware({

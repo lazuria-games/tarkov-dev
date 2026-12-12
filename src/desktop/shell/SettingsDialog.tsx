@@ -49,6 +49,9 @@ function progressSummary({ tracker, fir }: Pick<PersistedFile, "tracker" | "fir"
         count(Object.keys(tracker.pinOverrides).length, "pin change"),
         count(positive(fir.built), "built hideout station"),
         count(positive(fir.owned), "owned count"),
+        count(tracker.tracked.length, "tracked quest"),
+        count(tracker.groups.labels.length, "quest group"),
+        count(fir.categories.labels.length, "item category", "item categories"),
     ].join(", ");
 }
 

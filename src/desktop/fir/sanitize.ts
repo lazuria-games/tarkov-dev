@@ -1,3 +1,4 @@
+import { sanitizeLabelSet } from "../labels/labels";
 import { isPlainObject } from "../tracker/import";
 import { positiveWholeEntries } from "./import";
 import { emptyFirData, type FirData } from "./types";
@@ -12,5 +13,6 @@ export function sanitizeFirData(raw: unknown): FirData {
         built: positiveWholeEntries(raw.built),
         owned: positiveWholeEntries(raw.owned),
         showNonFir: typeof raw.showNonFir === "boolean" ? raw.showNonFir : false,
+        categories: sanitizeLabelSet(raw.categories),
     };
 }

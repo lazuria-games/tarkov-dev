@@ -1,7 +1,17 @@
 import { expect, test } from "@rstest/core";
 
 import { progressImported } from "../tracker/trackerSlice";
-import { builtSet, firLoaded, firReducer, hideoutImported, ownedSet } from "./firSlice";
+import {
+    builtSet,
+    firLoaded,
+    firReducer,
+    hideoutImported,
+    itemCategoryCreated,
+    itemCategoryDeleted,
+    itemCategoryRenamed,
+    itemCategoryToggled,
+    ownedSet,
+} from "./firSlice";
 import { emptyFirData } from "./types";
 
 const start = firReducer(undefined, firLoaded({ ...emptyFirData, owned: { a: 1, b: 2 } }));
@@ -32,3 +42,15 @@ test("a Quest Viewer import adds its owned counts", () => {
 function emptyState() {
     return firReducer(undefined, { type: "init" });
 }
+
+test("deleting an item category keeps the owned counts", () => {
+    let state = firReducer(start, firLoaded({ ...emptyFirData, owned: { r: 2 } }));
+    state = firReducer(state, itemCategoryCreated({ id: "c1", name: "Ammo cases" }));
+    state = firReducer(state, itemCategoryToggled({ targetId: "bolts", labelId: "c1" }));
+    expect(state.data.categories.assigned).toEqual({ bolts: ["c1"] });
+    state = firReducer(state, itemCategoryRenamed({ id: "c1", name: "Cases" }));
+    expect(state.data.categories.labels).toEqual([{ id: "c1", name: "Cases" }]);
+    state = firReducer(state, itemCategoryDeleted("c1"));
+    expect(state.data.owned).toEqual({ r: 2 });
+    expect(state.data.categories).toEqual({ labels: [], assigned: {} });
+});

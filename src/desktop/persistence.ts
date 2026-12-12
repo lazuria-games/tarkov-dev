@@ -4,28 +4,37 @@ import { emptyFirData, type FirData } from "./fir/types";
 import { isPlainObject } from "./tracker/import";
 import { sanitizeTrackerData } from "./tracker/sanitize";
 import { emptyTrackerData, type TrackerData } from "./tracker/types";
+import { sanitizeViews } from "./views/sanitize";
+import { defaultViews, type Views } from "./views/types";
 
 // screenshotsDir null means the game's default Screenshots folder.
 export type DesktopSettings = { logsDir: string; screenshotsDir: string | null };
 
-export type PersistedFile = { settings: DesktopSettings; tracker: TrackerData; fir: FirData };
+export type PersistedFile = { settings: DesktopSettings; tracker: TrackerData; fir: FirData; views: Views };
 
 export const DEFAULT_LOGS_DIR = "C:\\Battlestate Games\\Escape from Tarkov\\Logs";
 
-const FILE_VERSION = 3;
+const FILE_VERSION = 4;
 
 // Reads the state file's text; anything missing or malformed falls back to the defaults.
-// A version 1 file (Stage 1) has settings only; a version 2 file has no fir part.
+// A version 1 file (Stage 1) has settings only; a version 2 file has no fir part;
+// a file before version 4 has no tracked quests, labels or views.
 export function parsePersisted(text: string | null): PersistedFile {
     const defaults: PersistedFile = {
         settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
         tracker: emptyTrackerData,
         fir: emptyFirData,
+        views: defaultViews,
     };
     if (!text) {
         return defaults;
     }
-    let raw: { settings?: { logsDir?: unknown; screenshotsDir?: unknown }; tracker?: unknown; fir?: unknown } | null;
+    let raw: {
+        settings?: { logsDir?: unknown; screenshotsDir?: unknown };
+        tracker?: unknown;
+        fir?: unknown;
+        views?: unknown;
+    } | null;
     try {
         raw = JSON.parse(text);
     } catch {
@@ -45,12 +54,13 @@ export function parsePersisted(text: string | null): PersistedFile {
                 : { ...defaults.settings, screenshotsDir },
         tracker,
         fir,
+        views: sanitizeViews(raw?.views),
     };
 }
 
 export function serializePersisted(file: PersistedFile): string {
     return JSON.stringify(
-        { version: FILE_VERSION, settings: file.settings, tracker: file.tracker, fir: file.fir },
+        { version: FILE_VERSION, settings: file.settings, tracker: file.tracker, fir: file.fir, views: file.views },
         null,
         1,
     );

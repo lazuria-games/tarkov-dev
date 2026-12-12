@@ -2,6 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { questEventKey } from "../game-files/push-notifications";
 import type { QuestEvent } from "../game-files/types";
+import { createLabel, deleteLabel, renameLabel, toggleLabel } from "../labels/labels";
 import {
     emptyTrackerData,
     type Faction,
@@ -67,6 +68,23 @@ const trackerSlice = createSlice({
                 state.data.pinOverrides[id] = value;
             }
         },
+        questTracked(state, action: PayloadAction<{ questId: string; tracked: boolean }>) {
+            const { questId, tracked } = action.payload;
+            const rest = state.data.tracked.filter((id) => id !== questId);
+            state.data.tracked = tracked ? [...rest, questId] : rest;
+        },
+        questGroupCreated(state, action: PayloadAction<{ id: string; name: string }>) {
+            state.data.groups = createLabel(state.data.groups, action.payload.id, action.payload.name);
+        },
+        questGroupRenamed(state, action: PayloadAction<{ id: string; name: string }>) {
+            state.data.groups = renameLabel(state.data.groups, action.payload.id, action.payload.name);
+        },
+        questGroupDeleted(state, action: PayloadAction<string>) {
+            state.data.groups = deleteLabel(state.data.groups, action.payload);
+        },
+        questGroupToggled(state, action: PayloadAction<{ targetId: string; labelId: string }>) {
+            state.data.groups = toggleLabel(state.data.groups, action.payload.targetId, action.payload.labelId);
+        },
         factionSet(state, action: PayloadAction<Faction>) {
             state.data.faction = action.payload;
         },
@@ -86,6 +104,11 @@ export const {
     questMarked,
     objectiveTicked,
     pinOverrideSet,
+    questTracked,
+    questGroupCreated,
+    questGroupRenamed,
+    questGroupDeleted,
+    questGroupToggled,
     factionSet,
     progressImported,
     pinsComputed,

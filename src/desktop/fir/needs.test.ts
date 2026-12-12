@@ -1,5 +1,6 @@
 import { expect, test } from "@rstest/core";
 
+import { emptyLabelSet } from "../labels/types";
 import type { QuestStatus } from "../tracker/types";
 import { clampOwned, firRows, MONEY_IDS } from "./needs";
 import type { FirData, FirItem, FirQuest, FirStation } from "./types";
@@ -87,7 +88,13 @@ const STATIONS: FirStation[] = [
     { id: "med", name: "Medstation", levels: [] },
 ];
 
-const fir = (extra: Partial<FirData> = {}): FirData => ({ built: {}, owned: {}, showNonFir: false, ...extra });
+const fir = (extra: Partial<FirData> = {}): FirData => ({
+    built: {},
+    owned: {},
+    showNonFir: false,
+    categories: emptyLabelSet,
+    ...extra,
+});
 const rows = (data: FirData, search?: string, items: FirItem[] = ITEMS) =>
     firRows({ quests: QUESTS, stations: STATIONS, items, statuses: STATUSES, faction: "USEC", fir: data }, search);
 const row = (data: FirData, key: string) => rows(data).find((r) => r.key === key);

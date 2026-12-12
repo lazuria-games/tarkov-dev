@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router";
+
+import { serializePersisted, type PersistedFile } from "../persistence";
+import desktopStore from "../store";
+import { firLoaded } from "../fir/firSlice";
+import { emptyFirData } from "../fir/types";
+import { trackerLoaded } from "../tracker/trackerSlice";
+import { emptyTrackerData } from "../tracker/types";
+import { defaultViews } from "../views/types";
+import { questViewChanged, viewsLoaded } from "../views/viewsSlice";
+import DesktopApp from "./DesktopApp";
+import * as actualQuests from "../../features/quests/index.js" with { rstest: "importActual" };
+import * as actualTraders from "../../features/traders/index.js" with { rstest: "importActual" };
+
+// The Tauri boundary is faked at `invoke`, so the app's own bridge and persistence code run for real.
+const tauri = rs.hoisted(() => ({
+    invoke: undefined as unknown as (command: string, args?: Record<string, unknown>) => Promise<unknown>,
+}));
+rs.mock("@tauri-apps/api/core", () => ({
+    invoke: (command: string, args?: Record<string, unknown>) => tauri.invoke(command, args),
+}));
+rs.mock("@tauri-apps/api/path", () => ({
+    documentDir: async () => "C:\\Docs",
+    join: async (...parts: string[]) => parts.join("\\"),
+}));
+// Pages and data hooks are not under test.
+rs.mock("../../pages/map/index.jsx", () => ({ default: () => null }));
+rs.mock("../quests/QuestsPage", () => ({ default: () => null }));
+rs.mock("../fir/FirPage", () => ({ default: () => null }));
+rs.mock("../../features/quests/index.js", () => ({ ...actualQuests, default: () => ({}) }));
+rs.mock("../../features/traders/index.js", () => ({ ...actualTraders, default: () => ({}) }));
+
+// A version 4 file with something in every part, including the new ones.
+const stored: PersistedFile = {
+    settings: { logsDir: "D:\\Logs", screenshotsDir: "E:\\Shots" },
+    tracker: {
+        ...emptyTrackerData,
+        faction: "BEAR",
+        tracked: ["q1"],
+        groups: { labels: [{ id: "g1", name: "Keys" }], assigned: { q1: ["g1"] } },
+    },
+    fir: { ...emptyFirData, owned: { r: 2 }, categories: { labels: [{ id: "c1", name: "Ammo" }], assigned: {} } },
+    views: {
+        quests: { ...defaultViews.quests, groupBy: "group", map: "customs", collapsed: ["map:woods"] },
+        fir: { groupBy: "custom", collapsed: ["cat:keys"] },
+    },
+};
+const replacement: PersistedFile = {
+    ...stored,
+    settings: { logsDir: "F:\\Other", screenshotsDir: null },
+    views: {
+        quests: { ...defaultViews.quests, groupBy: "trader", trader: "t1" },
+        fir: { groupBy: "none", collapsed: [] },
+    },
+};
+
+let saved: string[];
+let exported: string[];
+
+beforeEach(() => {
+    // The store is shared between tests: start each one from empty progress.
+    desktopStore.dispatch(trackerLoaded(emptyTrackerData));
+    desktopStore.dispatch(firLoaded(emptyFirData));
+    desktopStore.dispatch(viewsLoaded(defaultViews));
+    saved = [];
+    exported = [];
+    tauri.invoke = async (command, args) => {
+        switch (command) {
+            case "load_state":
+                return serializePersisted(stored);
+            case "save_state":
+                saved.push(String(args?.contents));
+                return undefined;
+            case "export_progress":
+                exported.push(String(args?.contents));
+                return "C:\\Users\\me\\Downloads\\backup.json";
+            case "list_dir":
+            case "list_files":
+                return [];
+            case "read_appended":
+                return { text: "", nextOffset: 0 };
+            default:
+                return undefined;
+        }
+    };
+});
+
+afterEach(cleanup);
+
+async function renderApp() {
+    render(
+        <Provider store={desktopStore}>
+            <MemoryRouter initialEntries={["/map/customs"]}>
+                <DesktopApp />
+            </MemoryRouter>
+        </Provider>,
+    );
+    // The tracker part of the file is read together with the views.
+    await waitFor(() => expect(desktopStore.getState().tracker.data.tracked).toEqual(["q1"]));
+}
+
+const lastSaved = () => JSON.parse(saved[saved.length - 1]);
+
+test("the saved views, tracked quests, groups and categories are loaded into the store", async () => {
+    await renderApp();
+    await waitFor(() => expect(desktopStore.getState().views.data).toEqual(stored.views));
+    const state = desktopStore.getState();
+    expect(state.tracker.data.tracked).toEqual(["q1"]);
+    expect(state.tracker.data.groups).toEqual(stored.tracker.groups);
+    expect(state.fir.data.categories).toEqual(stored.fir.categories);
+});
+
+test("a change of view is saved with everything else", async () => {
+    await renderApp();
+    await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 3000 });
+    expect(lastSaved().views).toEqual(stored.views);
+    const before = saved.length;
+    act(() => {
+        desktopStore.dispatch(questViewChanged({ groupBy: "trader", trader: "t9" }));
+    });
+    await waitFor(() => expect(saved.length).toBeGreaterThan(before), { timeout: 3000 });
+    const file = lastSaved();
+    expect(file.version).toBe(4);
+    expect(file.views.quests).toMatchObject({ groupBy: "trader", trader: "t9", map: "customs" });
+    expect(file.tracker.tracked).toEqual(["q1"]);
+    expect(file.fir.categories).toEqual(stored.fir.categories);
+});
+
+test("nothing is saved before the progress file was read", async () => {
+    let release: (text: string) => void = () => {};
+    const slow = new Promise<string>((resolve) => (release = resolve));
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) => (command === "load_state" ? slow : original(command, args));
+    render(
+        <Provider store={desktopStore}>
+            <MemoryRouter initialEntries={["/map/customs"]}>
+                <DesktopApp />
+            </MemoryRouter>
+        </Provider>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(saved).toEqual([]);
+    release(serializePersisted(stored));
+    await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 3000 });
+});
+
+test("the export carries the views", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Export progress" }));
+    await waitFor(() => expect(exported.length).toBe(1));
+    const file = JSON.parse(exported[0]);
+    expect(file.views).toEqual(stored.views);
+    expect(file.tracker.tracked).toEqual(["q1"]);
+    expect(file.fir.categories).toEqual(stored.fir.categories);
+});
+
+test("replacing progress replaces the views too", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
+    const input = (await screen.findByLabelText("Import progress file…")) as HTMLInputElement;
+    const text = serializePersisted(replacement);
+    const picked = Object.assign(new File([text], "progress.json"), { text: async () => text });
+    fireEvent.change(input, { target: { files: [picked] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
+    await screen.findByText(/^Replaced\./);
+    expect(desktopStore.getState().views.data).toEqual(replacement.views);
+    // The backup of what was replaced still has the old views.
+    expect(JSON.parse(exported[0]).views).toEqual(stored.views);
+    await waitFor(() => expect(lastSaved().views).toEqual(replacement.views), { timeout: 3000 });
+});

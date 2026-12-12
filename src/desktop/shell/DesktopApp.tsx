@@ -28,6 +28,7 @@ import {
     savePersisted,
     serializePersisted,
 } from "../persistence";
+import { viewsLoaded } from "../views/viewsSlice";
 import { ScreenshotFollower } from "../position/screenshot-follower";
 import type { ScreenshotFile } from "../position/types";
 import { usePlayerPosition } from "../position/use-player-position";
@@ -67,6 +68,7 @@ export default function DesktopApp() {
     const reduxDispatch = useDispatch<DesktopDispatch>();
     const tracker = useSelector((root: DesktopRootState) => root.tracker);
     const fir = useSelector((root: DesktopRootState) => root.fir);
+    const views = useSelector((root: DesktopRootState) => root.views);
     const view = useSelector(selectTrackerView);
     // Loads quests even while the map page isn't open; the tracker needs them. The quests
     // selector takes trader names from the traders data, which the map page doesn't load.
@@ -96,6 +98,7 @@ export default function DesktopApp() {
                     dispatch({ type: "settingsLoaded", settings: file.settings });
                     reduxDispatch(trackerLoaded(file.tracker));
                     reduxDispatch(firLoaded(file.fir));
+                    reduxDispatch(viewsLoaded(file.views));
                     setCanSave(true);
                 }
             })
@@ -192,12 +195,13 @@ export default function DesktopApp() {
     const settings = state.settings;
     const trackerData = tracker.data;
     const firData = fir.data;
+    const viewsData = views.data;
     useEffect(() => {
-        if (!canSave || !tracker.loaded || !fir.loaded) {
+        if (!canSave || !tracker.loaded || !fir.loaded || !views.loaded) {
             return;
         }
         const timer = setTimeout(() => {
-            savePersisted({ settings, tracker: trackerData, fir: firData }).catch((error) =>
+            savePersisted({ settings, tracker: trackerData, fir: firData, views: viewsData }).catch((error) =>
                 dispatch({
                     type: "logStatus",
                     status: { state: "error", message: `progress not saved: ${String(error)}` },
@@ -205,7 +209,7 @@ export default function DesktopApp() {
             );
         }, SAVE_DELAY_MS);
         return () => clearTimeout(timer);
-    }, [canSave, tracker.loaded, fir.loaded, settings, trackerData, firData]);
+    }, [canSave, tracker.loaded, fir.loaded, views.loaded, settings, trackerData, firData, viewsData]);
 
     const questCounts = useMemo(() => {
         let accepted = 0;
@@ -232,7 +236,7 @@ export default function DesktopApp() {
     const exportCurrent = () =>
         exportProgress(
             exportFileName(new Date()),
-            serializePersisted({ settings, tracker: trackerData, fir: firData }),
+            serializePersisted({ settings, tracker: trackerData, fir: firData, views: viewsData }),
         );
 
     // The dialog stays open afterwards to say where the backup went.
@@ -240,6 +244,7 @@ export default function DesktopApp() {
         dispatch({ type: "logsDirChanged", settings: file.settings });
         reduxDispatch(trackerLoaded(file.tracker));
         reduxDispatch(firLoaded(file.fir));
+        reduxDispatch(viewsLoaded(file.views));
     };
 
     return (

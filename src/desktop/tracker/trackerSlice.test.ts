@@ -1,11 +1,18 @@
 import { expect, test } from "@rstest/core";
 
 import type { QuestEvent } from "../game-files/types";
+import { createLabel, renameLabel, toggleLabel } from "../labels/labels";
+import { emptyLabelSet } from "../labels/types";
 import {
     logEventsReceived,
     objectiveTicked,
     pinOverrideSet,
+    questGroupCreated,
+    questGroupDeleted,
+    questGroupRenamed,
+    questGroupToggled,
     questMarked,
+    questTracked,
     trackerLoaded,
     trackerReducer,
     type TrackerSliceState,
@@ -55,4 +62,35 @@ test("trackerLoaded keeps events that arrived first", () => {
     const early = trackerReducer(initial, logEventsReceived([event(300)]));
     const loaded = trackerReducer(early, trackerLoaded({ ...emptyTrackerData, events: [event(100)] }));
     expect(loaded.data.events).toEqual([event(100), event(300)]);
+});
+
+test("tracks and untracks a quest", () => {
+    const once = trackerReducer(initial, questTracked({ questId: "q1", tracked: true }));
+    const twice = trackerReducer(once, questTracked({ questId: "q1", tracked: true }));
+    expect(twice.data.tracked).toEqual(["q1"]);
+    expect(trackerReducer(twice, questTracked({ questId: "q1", tracked: false })).data.tracked).toEqual([]);
+});
+
+test("a group can be created, put on a quest, renamed and deleted", () => {
+    let state = trackerReducer(initial, questGroupCreated({ id: "g1", name: "Lightkeeper" }));
+    let expected = createLabel(emptyLabelSet, "g1", "Lightkeeper");
+    expect(state.data.groups).toEqual(expected);
+    state = trackerReducer(state, questGroupToggled({ targetId: "q1", labelId: "g1" }));
+    expected = toggleLabel(expected, "q1", "g1");
+    expect(state.data.groups).toEqual(expected);
+    expect(state.data.groups.assigned).toEqual({ q1: ["g1"] });
+    state = trackerReducer(state, questGroupRenamed({ id: "g1", name: "Keys" }));
+    expected = renameLabel(expected, "g1", "Keys");
+    expect(state.data.groups).toEqual(expected);
+    state = trackerReducer(state, questGroupDeleted("g1"));
+    expect(state.data.groups).toEqual({ labels: [], assigned: {} });
+});
+
+test("deleting a group keeps the tracked quests and marks", () => {
+    let state = trackerReducer(initial, questTracked({ questId: "q1", tracked: true }));
+    state = trackerReducer(state, questMarked({ questId: "q1", state: "accepted", at: 1 }));
+    state = trackerReducer(state, questGroupCreated({ id: "g1", name: "A" }));
+    state = trackerReducer(state, questGroupDeleted("g1"));
+    expect(state.data.tracked).toEqual(["q1"]);
+    expect(state.data.marks).toEqual({ q1: { state: "accepted", at: 1 } });
 });

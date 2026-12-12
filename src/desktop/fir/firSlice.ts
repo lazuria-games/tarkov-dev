@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
+import { createLabel, deleteLabel, renameLabel, toggleLabel } from "../labels/labels";
 import { progressImported } from "../tracker/trackerSlice";
 import { emptyFirData, type BuiltLevels, type FirData } from "./types";
 
@@ -37,6 +38,18 @@ const firSlice = createSlice({
             state.data.built = action.payload.built;
             state.data.owned = { ...state.data.owned, ...action.payload.owned };
         },
+        itemCategoryCreated(state, action: PayloadAction<{ id: string; name: string }>) {
+            state.data.categories = createLabel(state.data.categories, action.payload.id, action.payload.name);
+        },
+        itemCategoryRenamed(state, action: PayloadAction<{ id: string; name: string }>) {
+            state.data.categories = renameLabel(state.data.categories, action.payload.id, action.payload.name);
+        },
+        itemCategoryDeleted(state, action: PayloadAction<string>) {
+            state.data.categories = deleteLabel(state.data.categories, action.payload);
+        },
+        itemCategoryToggled(state, action: PayloadAction<{ targetId: string; labelId: string }>) {
+            state.data.categories = toggleLabel(state.data.categories, action.payload.targetId, action.payload.labelId);
+        },
     },
     extraReducers: (builder) => {
         builder.addCase(progressImported, (state, action) => {
@@ -46,4 +59,14 @@ const firSlice = createSlice({
 });
 
 export const firReducer = firSlice.reducer;
-export const { firLoaded, ownedSet, builtSet, showNonFirSet, hideoutImported } = firSlice.actions;
+export const {
+    firLoaded,
+    ownedSet,
+    builtSet,
+    showNonFirSet,
+    hideoutImported,
+    itemCategoryCreated,
+    itemCategoryRenamed,
+    itemCategoryDeleted,
+    itemCategoryToggled,
+} = firSlice.actions;

@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { emptyFirData } from "../fir/types";
 import { DEFAULT_LOGS_DIR, type PersistedFile, serializePersisted } from "../persistence";
+import { emptyLabelSet } from "../labels/types";
 import { emptyTrackerData } from "../tracker/types";
+import { defaultViews } from "../views/types";
 import SettingsDialog from "./SettingsDialog";
 
 afterEach(cleanup);
@@ -14,11 +16,14 @@ const current: Pick<PersistedFile, "tracker" | "fir"> = {
         events: [{ type: "questAccepted", taskId: "q1", at: 1765447200000 }],
         ticked: ["obj-1", "obj-2"],
         pinOverrides: { "obj-3": "hidden" },
+        tracked: ["q1"],
+        groups: { labels: [{ id: "g1", name: "Keys" }], assigned: {} },
     },
     fir: {
         built: { "station-a": 2, "station-b": 0 },
         owned: { "req-1": 3, "req-2": 1, "req-3": 0 },
         showNonFir: false,
+        categories: emptyLabelSet,
     },
 };
 
@@ -26,6 +31,7 @@ const incoming: PersistedFile = {
     settings: { logsDir: "D:\\Logs", screenshotsDir: "F:\\Shots" },
     tracker: { ...emptyTrackerData, faction: "BEAR" },
     fir: { ...emptyFirData, owned: { "req-9": 4 } },
+    views: defaultViews,
 };
 
 function renderDialog(overrides: Partial<Parameters<typeof SettingsDialog>[0]> = {}) {
@@ -62,7 +68,7 @@ test("the replace prompt names what the current progress would lose", async () =
     await chooseProgressFile(incoming);
     const prompt = screen.getByText(/^Replace all progress with this file\?/);
     expect(prompt.textContent).toContain(
-        "Your current progress (1 log event, 0 quest marks, 2 ticked objectives, 1 pin change, 1 built hideout station, 2 owned counts) is exported to Downloads first.",
+        "Your current progress (1 log event, 0 quest marks, 2 ticked objectives, 1 pin change, 1 built hideout station, 2 owned counts, 1 tracked quest, 1 quest group, 0 item categories) is exported to Downloads first.",
     );
 });
 
