@@ -191,3 +191,8 @@ still decided by the quest's state and the pin overrides.
 - The progress file stays at version 4: the panel's choices are new optional fields.
 - A quest set to "Show" shows its unticked objectives. Until now it showed the ticked ones too, so a pin
   ticked on the map would have stayed. An objective set to "Show" still shows even when ticked.
+- Places close together (several spots in one building) stop one zoom step closer than a single pin, so the
+  surroundings stay recognizable.
+- A screenshot taken while looking at a pin moves the map to the player and keeps the pin.
+- "Marked as done" stays 6 seconds even while the game is in front. It isn't visible in full screen; the tick can
+  be taken back in the panel.
