@@ -5,7 +5,8 @@ import { isPlainObject } from "./tracker/import";
 import { sanitizeTrackerData } from "./tracker/sanitize";
 import { emptyTrackerData, type TrackerData } from "./tracker/types";
 
-export type DesktopSettings = { logsDir: string };
+// screenshotsDir null means the game's default Screenshots folder.
+export type DesktopSettings = { logsDir: string; screenshotsDir: string | null };
 
 export type PersistedFile = { settings: DesktopSettings; tracker: TrackerData; fir: FirData };
 
@@ -17,26 +18,31 @@ const FILE_VERSION = 3;
 // A version 1 file (Stage 1) has settings only; a version 2 file has no fir part.
 export function parsePersisted(text: string | null): PersistedFile {
     const defaults: PersistedFile = {
-        settings: { logsDir: DEFAULT_LOGS_DIR },
+        settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
         tracker: emptyTrackerData,
         fir: emptyFirData,
     };
     if (!text) {
         return defaults;
     }
-    let raw: { settings?: { logsDir?: unknown }; tracker?: unknown; fir?: unknown } | null;
+    let raw: { settings?: { logsDir?: unknown; screenshotsDir?: unknown }; tracker?: unknown; fir?: unknown } | null;
     try {
         raw = JSON.parse(text);
     } catch {
         return defaults;
     }
     const logsDir = raw?.settings?.logsDir;
+    const rawShots = raw?.settings?.screenshotsDir;
+    const screenshotsDir = typeof rawShots === "string" && rawShots.trim() !== "" ? rawShots : null;
     const tracker = sanitizeTrackerData(raw?.tracker);
     // A file from before version 3 keeps the owned counts the player imported from Quest Viewer.
     const fir =
         raw?.fir === undefined ? { ...emptyFirData, owned: { ...tracker.imported?.owned } } : sanitizeFirData(raw.fir);
     return {
-        settings: typeof logsDir === "string" && logsDir.trim() !== "" ? { logsDir } : defaults.settings,
+        settings:
+            typeof logsDir === "string" && logsDir.trim() !== ""
+                ? { logsDir, screenshotsDir }
+                : { ...defaults.settings, screenshotsDir },
         tracker,
         fir,
     };

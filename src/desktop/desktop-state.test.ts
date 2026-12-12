@@ -49,7 +49,10 @@ test("known after unknown clears it", () => {
 });
 
 test("settings and status actions", () => {
-    const withDir = desktopReducer(initialDesktopState, { type: "logsDirChanged", settings: { logsDir: "D:\\Logs" } });
+    const withDir = desktopReducer(initialDesktopState, {
+        type: "logsDirChanged",
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
+    });
     expect(withDir.settings.logsDir).toBe("D:\\Logs");
     const watching = desktopReducer(withDir, { type: "logStatus", status: { state: "watching", session: "s" } });
     expect(watching.logStatus).toEqual({ state: "watching", session: "s" });
@@ -62,4 +65,13 @@ test("quest events don't move the map", () => {
     });
     expect(state.raid).toEqual(onReserve.raid);
     expect(state.lastUnknownMap).toBe(onReserve.lastUnknownMap);
+});
+
+test("screenshot status is kept", () => {
+    const state = desktopReducer(initialDesktopState, {
+        type: "screenshotStatus",
+        status: { state: "watching" },
+    });
+    expect(state.screenshotStatus).toEqual({ state: "watching" });
+    expect(state.logStatus).toEqual(initialDesktopState.logStatus);
 });

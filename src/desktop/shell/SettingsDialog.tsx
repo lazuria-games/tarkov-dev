@@ -19,6 +19,8 @@ import { FACTIONS, type Faction, type ImportedProgress } from "../tracker/types"
 type Props = {
     open: boolean;
     settings: DesktopSettings;
+    // Where the game saves screenshots by default; "" when unknown.
+    defaultScreenshotsDir: string;
     faction: Faction;
     // What the app holds now: Replace wipes it, so the prompt counts it.
     current: Pick<PersistedFile, "tracker" | "fir">;
@@ -66,6 +68,7 @@ function MessageLine({ message }: { message: Message | null }) {
 export default function SettingsDialog({
     open,
     settings,
+    defaultScreenshotsDir,
     faction,
     current,
     canSave,
@@ -78,6 +81,7 @@ export default function SettingsDialog({
 }: Props) {
     // The parent mounts the dialog only while it is open, so these start from the saved values.
     const [logsDir, setLogsDir] = useState(settings.logsDir);
+    const [screenshotsDir, setScreenshotsDir] = useState(settings.screenshotsDir ?? defaultScreenshotsDir);
     const [chosenFaction, setChosenFaction] = useState<Faction>(faction);
     const [importMessage, setImportMessage] = useState<Message | null>(null);
     const [hideoutMessage, setHideoutMessage] = useState<Message | null>(null);
@@ -88,6 +92,9 @@ export default function SettingsDialog({
     const [replacing, setReplacing] = useState(false);
 
     const trimmed = logsDir.trim();
+    // A blank folder, or the default one, is saved as null: "use the default".
+    const trimmedShots = screenshotsDir.trim();
+    const savedShots = trimmedShots === "" || trimmedShots === defaultScreenshotsDir ? null : trimmedShots;
 
     const importHideoutFile = async (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
@@ -139,6 +146,7 @@ export default function SettingsDialog({
             onReplaceProgress(file);
             // Save writes these fields, so they follow the replaced settings.
             setLogsDir(file.settings.logsDir);
+            setScreenshotsDir(file.settings.screenshotsDir ?? defaultScreenshotsDir);
             setChosenFaction(file.tracker.faction);
             setPendingFile(null);
             setProgressMessage({
@@ -183,6 +191,14 @@ export default function SettingsDialog({
                     fullWidth
                     margin="dense"
                     helperText="The app only reads this folder; it never changes anything in it."
+                />
+                <TextField
+                    label="Screenshots folder"
+                    value={screenshotsDir}
+                    onChange={(event) => setScreenshotsDir(event.target.value)}
+                    fullWidth
+                    margin="dense"
+                    helperText="The app only reads file names in this folder; it never changes anything in it."
                 />
                 <TextField
                     select
@@ -245,12 +261,19 @@ export default function SettingsDialog({
                 </div>
             </DialogContent>
             <DialogActions>
-                <Button onClick={() => setLogsDir(DEFAULT_LOGS_DIR)}>Reset to default</Button>
+                <Button
+                    onClick={() => {
+                        setLogsDir(DEFAULT_LOGS_DIR);
+                        setScreenshotsDir(defaultScreenshotsDir);
+                    }}
+                >
+                    Reset to default
+                </Button>
                 <Button onClick={onClose}>Cancel</Button>
                 <Button
                     variant="contained"
                     disabled={trimmed === ""}
-                    onClick={() => onSave({ logsDir: trimmed }, chosenFaction)}
+                    onClick={() => onSave({ logsDir: trimmed, screenshotsDir: savedShots }, chosenFaction)}
                 >
                     Save
                 </Button>

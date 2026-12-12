@@ -4,7 +4,11 @@ import { emptyFirData } from "./fir/types";
 import { DEFAULT_LOGS_DIR, exportFileName, parsePersisted, parseProgressFile, serializePersisted } from "./persistence";
 import { emptyTrackerData } from "./tracker/types";
 
-const defaults = { settings: { logsDir: DEFAULT_LOGS_DIR }, tracker: emptyTrackerData, fir: emptyFirData };
+const defaults = {
+    settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
+    tracker: emptyTrackerData,
+    fir: emptyFirData,
+};
 
 test("defaults when there is no file or it is broken", () => {
     expect(parsePersisted(null)).toEqual(defaults);
@@ -14,7 +18,7 @@ test("defaults when there is no file or it is broken", () => {
 
 test("reads a version 1 file", () => {
     expect(parsePersisted('{"version":1,"settings":{"logsDir":"D:\\\\Logs"}}')).toEqual({
-        settings: { logsDir: "D:\\Logs" },
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         tracker: emptyTrackerData,
         fir: emptyFirData,
     });
@@ -23,7 +27,7 @@ test("reads a version 1 file", () => {
 test("drops malformed tracker fields", () => {
     const text = JSON.stringify({
         version: 2,
-        settings: { logsDir: "D:\\Logs" },
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         tracker: {
             faction: "SCAV",
             events: "x",
@@ -44,7 +48,7 @@ test("drops malformed tracker fields", () => {
 
 test("round trip", () => {
     const file = {
-        settings: { logsDir: "D:\\Logs" },
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         tracker: {
             ...emptyTrackerData,
             faction: "BEAR" as const,
@@ -58,7 +62,7 @@ test("round trip", () => {
 test("file format", () => {
     expect(JSON.parse(serializePersisted(defaults))).toEqual({
         version: 3,
-        settings: { logsDir: DEFAULT_LOGS_DIR },
+        settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
         tracker: emptyTrackerData,
         fir: emptyFirData,
     });
@@ -71,7 +75,7 @@ test("default logs folder", () => {
 test("copies a version 2 file's imported owned counts", () => {
     const text = JSON.stringify({
         version: 2,
-        settings: { logsDir: "D:\\Logs" },
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         tracker: { imported: { done: [], owned: { o1: 2 } } },
     });
     expect(parsePersisted(text).fir).toEqual({ ...emptyFirData, owned: { o1: 2 } });
@@ -85,7 +89,7 @@ test("keeps owned counts above any need", () => {
 test("drops malformed fir fields", () => {
     const text = JSON.stringify({
         version: 3,
-        settings: { logsDir: "D:\\Logs" },
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         fir: { built: { a: 0, b: 2, c: "x" }, owned: "x", showNonFir: 1 },
     });
     expect(parsePersisted(text).fir).toEqual({ built: { b: 2 }, owned: {}, showNonFir: false });
@@ -111,9 +115,19 @@ test("rejects a newer version", () => {
 
 test("reads an exported file", () => {
     const file = {
-        settings: { logsDir: "D:\\Logs" },
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         tracker: { ...emptyTrackerData, faction: "USEC" as const },
         fir: { built: { gen: 1 }, owned: { r: 2 }, showNonFir: true },
     };
     expect(parseProgressFile(serializePersisted(file))).toEqual(file);
+});
+
+test("reads the screenshots folder", () => {
+    const read = (value: unknown) =>
+        parsePersisted(JSON.stringify({ version: 3, settings: { logsDir: "D:\\Logs", screenshotsDir: value } }))
+            .settings.screenshotsDir;
+    expect(read("E:\\Shots")).toBe("E:\\Shots");
+    expect(read(undefined)).toBeNull();
+    expect(read("  ")).toBeNull();
+    expect(read(7)).toBeNull();
 });

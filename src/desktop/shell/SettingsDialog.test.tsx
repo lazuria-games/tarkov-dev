@@ -23,7 +23,7 @@ const current: Pick<PersistedFile, "tracker" | "fir"> = {
 };
 
 const incoming: PersistedFile = {
-    settings: { logsDir: "D:\\Logs" },
+    settings: { logsDir: "D:\\Logs", screenshotsDir: "F:\\Shots" },
     tracker: { ...emptyTrackerData, faction: "BEAR" },
     fir: { ...emptyFirData, owned: { "req-9": 4 } },
 };
@@ -31,7 +31,8 @@ const incoming: PersistedFile = {
 function renderDialog(overrides: Partial<Parameters<typeof SettingsDialog>[0]> = {}) {
     const props = {
         open: true,
-        settings: { logsDir: DEFAULT_LOGS_DIR },
+        settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
+        defaultScreenshotsDir: "C:\\Users\\me\\Documents\\Escape from Tarkov\\Screenshots",
         faction: "USEC" as const,
         current,
         canSave: true,
@@ -85,6 +86,7 @@ test("replace exports the current progress before replacing it", async () => {
     );
     // The dialog's own fields follow the replaced settings, so Save keeps them.
     expect((screen.getByLabelText("Game logs folder") as HTMLInputElement).value).toBe("D:\\Logs");
+    expect((screen.getByLabelText("Screenshots folder") as HTMLInputElement).value).toBe("F:\\Shots");
 });
 
 test("a failed backup export replaces nothing", async () => {
@@ -108,4 +110,20 @@ test("when progress can't be saved, the prompt and the result say so", async () 
     expect((await screen.findByText(/^Replaced,/)).textContent).toBe(
         "Replaced, but not saved: progress.json could not be read. Your previous progress is in C:\\Users\\me\\Downloads\\tarkov-companion-progress.json.",
     );
+});
+
+const defaultShots = "C:\\Users\\me\\Documents\\Escape from Tarkov\\Screenshots";
+
+test("saves the default screenshots folder as null", () => {
+    const props = renderDialog();
+    expect((screen.getByLabelText("Screenshots folder") as HTMLInputElement).value).toBe(defaultShots);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(props.onSave).toHaveBeenCalledWith({ logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null }, "USEC");
+});
+
+test("saves a custom screenshots folder", () => {
+    const props = renderDialog();
+    fireEvent.change(screen.getByLabelText("Screenshots folder"), { target: { value: "E:\\Shots" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(props.onSave).toHaveBeenCalledWith({ logsDir: DEFAULT_LOGS_DIR, screenshotsDir: "E:\\Shots" }, "USEC");
 });
