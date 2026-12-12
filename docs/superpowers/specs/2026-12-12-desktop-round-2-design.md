@@ -189,3 +189,5 @@ still decided by the quest's state and the pin overrides.
 - The layers stay below the quests; the "Tasks" layers still turn all items or all objectives off.
 - Full screen shows the map alone, without the panel.
 - The progress file stays at version 4: the panel's choices are new optional fields.
+- A quest set to "Show" shows its unticked objectives. Until now it showed the ticked ones too, so a pin
+  ticked on the map would have stayed. An objective set to "Show" still shows even when ticked.
