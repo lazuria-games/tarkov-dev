@@ -115,6 +115,17 @@ function getScaledBounds(bounds, scaleFactor) {
     return newBounds;
 }
 
+// Panes of the desktop app's player layers, above the markers (600) and tooltips (650) and
+// below the popups (700).
+function getPlayerPane(map, name, zIndex) {
+    let pane = map.getPane(name);
+    if (!pane) {
+        pane = map.createPane(name);
+        pane.style.zIndex = zIndex;
+    }
+    return pane;
+}
+
 function checkMarkerBounds(position, markerBounds) {
     if (position.x < markerBounds.TL.x) {
         markerBounds.TL.x = position.x;
@@ -342,6 +353,7 @@ function Map() {
     const playerPosition = useSelector((state) => state.settings.playerPosition);
     // Only the desktop app has a position slice; on the website this is undefined.
     const playerTrail = useSelector((state) => state.position?.trail);
+    const hasPlayerTrail = useSelector((state) => state.position !== undefined);
     // if playerPosition is set, user already has used TarkovMonitor
     // so we can hide the TarkovMonitor link in the settings control
     const playerPositionUsedRef = useRef(!!playerPosition);
@@ -2202,7 +2214,12 @@ function Map() {
                 //className: layerIncludesMarker(heightLayer, item) ? '' : 'off-level',
             });
 
+            if (hasPlayerTrail) {
+                getPlayerPane(map, "player-position", 652);
+            }
             const positionMarker = L.marker(pos(playerPosition.position), {
+                // On the desktop the arrow stays above its trail.
+                ...(hasPlayerTrail && { pane: "player-position" }),
                 icon: playerIcon,
                 zIndexOffset: 1000,
                 position: playerPosition.position,
@@ -2223,7 +2240,7 @@ function Map() {
             mapRef.current.panTo(pos(playerPosition.position), { animate: true });
             refreshMapSearch();
         }
-    }, [mapData, playerPosition, addLayer, dispatch, tMaps]);
+    }, [mapData, playerPosition, hasPlayerTrail, addLayer, dispatch, tMaps]);
 
     useEffect(() => {
         // The website has no trail; leave the map alone there.
@@ -2241,15 +2258,23 @@ function Map() {
         map.layerControl.removeLayerFromMap("player-trail");
 
         if (playerTrail?.map === mapData.key && playerTrail.points.length >= 2) {
-            const style = { color: "#e5c07b", weight: 3, opacity: 0.8, interactive: false };
+            getPlayerPane(map, "player-trail", 651).style.pointerEvents = "none";
+            const options = { pane: "player-trail", interactive: false };
             const trailLayer = L.layerGroup();
-            L.polyline(
-                playerTrail.points.map((point) => pos(point.position)),
-                style,
-            ).addTo(trailLayer);
+            const line = playerTrail.points.map((point) => pos(point.position));
+            // The black line is the border that tells the trail from the roads.
+            L.polyline(line, { ...options, color: "#000", weight: 7, opacity: 0.7 }).addTo(trailLayer);
+            L.polyline(line, { ...options, color: "#ffd60a", weight: 3, opacity: 1 }).addTo(trailLayer);
             // The player arrow marks the last point.
             for (const point of playerTrail.points.slice(0, -1)) {
-                L.circleMarker(pos(point.position), { ...style, radius: 3 }).addTo(trailLayer);
+                L.circleMarker(pos(point.position), {
+                    ...options,
+                    radius: 5,
+                    color: "#000",
+                    weight: 2,
+                    fillColor: "#ffd60a",
+                    fillOpacity: 1,
+                }).addTo(trailLayer);
             }
             addLayer(trailLayer, "player-trail", "Landmarks", tMaps("Player trail"));
         }
