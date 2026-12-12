@@ -20,16 +20,35 @@ type Props = {
     open: boolean;
     settings: DesktopSettings;
     faction: Faction;
+    // What the app holds now: Replace wipes it, so the prompt counts it.
+    current: Pick<PersistedFile, "tracker" | "fir">;
+    // False when progress.json could not be read: then nothing is saved over it.
+    canSave: boolean;
     onClose: () => void;
     onSave: (settings: DesktopSettings, faction: Faction) => void;
     onImport: (progress: ImportedProgress) => void;
     onImportHideout: (progress: { built: BuiltLevels; owned: Record<string, number> }) => void;
     // Resolves to the path of the saved file.
     onExport: () => Promise<string>;
+    // Called only after the current progress was exported as a backup.
     onReplaceProgress: (file: PersistedFile) => void;
 };
 
 type Message = { text: string; error: boolean };
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const positive = (values: Record<string, number>) => Object.values(values).filter((value) => value > 0).length;
+
+function progressSummary({ tracker, fir }: Pick<PersistedFile, "tracker" | "fir">): string {
+    return [
+        count(tracker.events.length, "log event"),
+        count(Object.keys(tracker.marks).length, "quest mark"),
+        count(tracker.ticked.length, "ticked objective"),
+        count(Object.keys(tracker.pinOverrides).length, "pin change"),
+        count(positive(fir.built), "built hideout station"),
+        count(positive(fir.owned), "owned count"),
+    ].join(", ");
+}
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -48,6 +67,8 @@ export default function SettingsDialog({
     open,
     settings,
     faction,
+    current,
+    canSave,
     onClose,
     onSave,
     onImport,
@@ -64,6 +85,7 @@ export default function SettingsDialog({
     const [progressMessage, setProgressMessage] = useState<Message | null>(null);
     // A parsed progress file waiting for the player to confirm the replacement.
     const [pendingFile, setPendingFile] = useState<PersistedFile | null>(null);
+    const [replacing, setReplacing] = useState(false);
 
     const trimmed = logsDir.trim();
 
@@ -107,6 +129,31 @@ export default function SettingsDialog({
         } catch (error) {
             setPendingFile(null);
             setProgressMessage({ text: errorText(error), error: true });
+        }
+    };
+
+    const replaceClicked = async (file: PersistedFile) => {
+        setReplacing(true);
+        try {
+            const backup = await onExport();
+            onReplaceProgress(file);
+            // Save writes these fields, so they follow the replaced settings.
+            setLogsDir(file.settings.logsDir);
+            setChosenFaction(file.tracker.faction);
+            setPendingFile(null);
+            setProgressMessage({
+                text: canSave
+                    ? `Replaced. Your previous progress is in ${backup}.`
+                    : `Replaced, but not saved: progress.json could not be read. Your previous progress is in ${backup}.`,
+                error: !canSave,
+            });
+        } catch (error) {
+            setProgressMessage({
+                text: `Backup export failed, nothing was replaced: ${errorText(error)}`,
+                error: true,
+            });
+        } finally {
+            setReplacing(false);
         }
     };
 
@@ -180,9 +227,16 @@ export default function SettingsDialog({
                     {pendingFile && (
                         <div role="status">
                             <Typography variant="body2" sx={{ mt: 1 }}>
-                                {`Replace all progress with this file? It has ${pendingFile.tracker.events.length} log events, ${Object.keys(pendingFile.tracker.marks).length} quest marks and ${Object.keys(pendingFile.fir.built).length} built hideout stations.`}
+                                {`Replace all progress with this file? It has ${progressSummary(pendingFile)}. Your current progress (${progressSummary(current)}) is exported to Downloads first.`}
+                                {!canSave &&
+                                    " progress.json could not be read when the app started, so the replaced progress is not saved: it lasts until the app closes."}
                             </Typography>
-                            <Button variant="contained" color="warning" onClick={() => onReplaceProgress(pendingFile)}>
+                            <Button
+                                variant="contained"
+                                color="warning"
+                                disabled={replacing}
+                                onClick={() => replaceClicked(pendingFile)}
+                            >
                                 Replace
                             </Button>{" "}
                             <Button onClick={() => setPendingFile(null)}>Keep current</Button>

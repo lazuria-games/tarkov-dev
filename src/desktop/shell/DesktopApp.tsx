@@ -185,8 +185,8 @@ export default function DesktopApp() {
             serializePersisted({ settings, tracker: trackerData, fir: firData }),
         );
 
+    // The dialog stays open afterwards to say where the backup went.
     const replaceProgress = (file: PersistedFile) => {
-        setSettingsOpen(false);
         dispatch({ type: "logsDirChanged", settings: file.settings });
         reduxDispatch(trackerLoaded(file.tracker));
         reduxDispatch(firLoaded(file.fir));
@@ -268,6 +268,8 @@ export default function DesktopApp() {
                     open
                     settings={state.settings}
                     faction={trackerData.faction}
+                    current={{ tracker: trackerData, fir: firData }}
+                    canSave={canSave}
                     onClose={() => setSettingsOpen(false)}
                     onSave={saveSettings}
                     onImport={(progress) => reduxDispatch(progressImported(progress))}

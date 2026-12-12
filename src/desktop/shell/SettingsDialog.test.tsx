@@ -1,0 +1,111 @@
+import { afterEach, expect, rs, test } from "@rstest/core";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+import { emptyFirData } from "../fir/types";
+import { DEFAULT_LOGS_DIR, type PersistedFile, serializePersisted } from "../persistence";
+import { emptyTrackerData } from "../tracker/types";
+import SettingsDialog from "./SettingsDialog";
+
+afterEach(cleanup);
+
+const current: Pick<PersistedFile, "tracker" | "fir"> = {
+    tracker: {
+        ...emptyTrackerData,
+        events: [{ type: "questAccepted", taskId: "q1", at: 1765447200000 }],
+        ticked: ["obj-1", "obj-2"],
+        pinOverrides: { "obj-3": "hidden" },
+    },
+    fir: {
+        built: { "station-a": 2, "station-b": 0 },
+        owned: { "req-1": 3, "req-2": 1, "req-3": 0 },
+        showNonFir: false,
+    },
+};
+
+const incoming: PersistedFile = {
+    settings: { logsDir: "D:\\Logs" },
+    tracker: { ...emptyTrackerData, faction: "BEAR" },
+    fir: { ...emptyFirData, owned: { "req-9": 4 } },
+};
+
+function renderDialog(overrides: Partial<Parameters<typeof SettingsDialog>[0]> = {}) {
+    const props = {
+        open: true,
+        settings: { logsDir: DEFAULT_LOGS_DIR },
+        faction: "USEC" as const,
+        current,
+        canSave: true,
+        onClose: rs.fn(),
+        onSave: rs.fn(),
+        onImport: rs.fn(),
+        onImportHideout: rs.fn(),
+        onExport: rs.fn(async () => "C:\\Users\\me\\Downloads\\tarkov-companion-progress.json"),
+        onReplaceProgress: rs.fn(),
+        ...overrides,
+    };
+    render(<SettingsDialog {...props} />);
+    return props;
+}
+
+async function chooseProgressFile(file: PersistedFile) {
+    const input = screen.getByLabelText("Import progress file…") as HTMLInputElement;
+    const text = serializePersisted(file);
+    // jsdom's File has no text().
+    const picked = Object.assign(new File([text], "progress.json"), { text: async () => text });
+    fireEvent.change(input, { target: { files: [picked] } });
+    return screen.findByRole("button", { name: "Replace" });
+}
+
+test("the replace prompt names what the current progress would lose", async () => {
+    renderDialog();
+    await chooseProgressFile(incoming);
+    const prompt = screen.getByText(/^Replace all progress with this file\?/);
+    expect(prompt.textContent).toContain(
+        "Your current progress (1 log event, 0 quest marks, 2 ticked objectives, 1 pin change, 1 built hideout station, 2 owned counts) is exported to Downloads first.",
+    );
+});
+
+test("replace exports the current progress before replacing it", async () => {
+    const calls: string[] = [];
+    const props = renderDialog({
+        onExport: rs.fn(async () => {
+            calls.push("export");
+            return "C:\\Users\\me\\Downloads\\backup.json";
+        }),
+        onReplaceProgress: rs.fn(() => {
+            calls.push("replace");
+        }),
+    });
+    fireEvent.click(await chooseProgressFile(incoming));
+    expect(await screen.findByText(/^Replaced\./)).toBeTruthy();
+    expect(calls).toEqual(["export", "replace"]);
+    expect(props.onReplaceProgress).toHaveBeenCalledWith(incoming);
+    expect(screen.getByText(/^Replaced\./).textContent).toBe(
+        "Replaced. Your previous progress is in C:\\Users\\me\\Downloads\\backup.json.",
+    );
+    // The dialog's own fields follow the replaced settings, so Save keeps them.
+    expect((screen.getByLabelText("Game logs folder") as HTMLInputElement).value).toBe("D:\\Logs");
+});
+
+test("a failed backup export replaces nothing", async () => {
+    const props = renderDialog({
+        onExport: rs.fn(async () => {
+            throw new Error("disk full");
+        }),
+    });
+    fireEvent.click(await chooseProgressFile(incoming));
+    expect(await screen.findByText("Backup export failed, nothing was replaced: disk full")).toBeTruthy();
+    expect(props.onReplaceProgress).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Replace" })).toBeTruthy();
+});
+
+test("when progress can't be saved, the prompt and the result say so", async () => {
+    renderDialog({ canSave: false });
+    fireEvent.click(await chooseProgressFile(incoming));
+    expect(screen.getByText(/^Replace all progress with this file\?/).textContent).toContain(
+        "progress.json could not be read when the app started, so the replaced progress is not saved: it lasts until the app closes.",
+    );
+    expect((await screen.findByText(/^Replaced,/)).textContent).toBe(
+        "Replaced, but not saved: progress.json could not be read. Your previous progress is in C:\\Users\\me\\Downloads\\tarkov-companion-progress.json.",
+    );
+});
