@@ -7,6 +7,7 @@ import type { Label } from "../labels/types";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { objectiveTicked, pinOverrideSet, questMarked } from "../tracker/trackerSlice";
 import { MANUAL_STATES, type ManualState, type PinOverride, type QuestState, type StateSource } from "../tracker/types";
+import { pinTargets, type PinMaps, type PinObjective } from "./quest-pins";
 import { GROUP_NOUN, STATE_LABELS } from "./quest-text";
 
 export type PageQuest = {
@@ -15,7 +16,7 @@ export type PageQuest = {
     factionName: string;
     trader: { id: string; name?: string };
     map?: { id: string } | null;
-    objectives: { id: string; description: string; optional: boolean; type: string; maps?: { id: string }[] }[];
+    objectives: ({ description: string; optional: boolean; type: string; maps?: { id: string }[] } & PinObjective)[];
 };
 
 const MANUAL_LABELS: Record<ManualState, string> = {
@@ -58,7 +59,15 @@ function PinSelect({ id, value }: { id: string; value: PinOverride | undefined }
 }
 
 // Only mounted while the row is open, so it reads the ticks and overrides itself.
-function Objectives({ quest }: { quest: PageQuest }) {
+function Objectives({
+    quest,
+    pinMaps,
+    onShowPins,
+}: {
+    quest: PageQuest;
+    pinMaps: PinMaps;
+    onShowPins: Props["onShowPins"];
+}) {
     const dispatch = useDispatch<DesktopDispatch>();
     const ticked = useSelector((root: DesktopRootState) => root.tracker.data.ticked);
     const overrides = useSelector((root: DesktopRootState) => root.tracker.data.pinOverrides);
@@ -78,6 +87,18 @@ function Objectives({ quest }: { quest: PageQuest }) {
                         {objective.description}
                         {objective.optional ? " (optional)" : ""}
                     </span>
+                    {onShowPins &&
+                        pinTargets(objective, pinMaps).map((target) => (
+                            <button
+                                key={target.key}
+                                type="button"
+                                className="desktop-objective-pin"
+                                aria-label={`Show on ${target.name}: ${objective.description}`}
+                                onClick={() => onShowPins(target.mapKeys, objective.id)}
+                            >
+                                {`\u{1F4CD} ${target.name}`}
+                            </button>
+                        ))}
                     <PinSelect id={objective.id} value={overrides[objective.id]} />
                 </div>
             ))}
@@ -98,15 +119,34 @@ type Props = {
     // Gets the clicked star too, so the page can keep it where it is on screen.
     onTrack: (questId: string, tracked: boolean, star: HTMLElement) => void;
     onEdit: (edit: LabelEdit) => void;
+    // Opens the row from the start.
+    startOpen?: boolean;
+    pinMaps: PinMaps;
+    // Without it the objectives have no 📍 buttons.
+    onShowPins?: (mapKeys: string[], objectiveId: string) => void;
 };
 
 // Takes only values that stay equal between renders, so a change to one quest leaves the other rows alone.
-function QuestRow({ quest, state, source, mark, pinOverride, tracked, labels, labelIds, onTrack, onEdit }: Props) {
+function QuestRow({
+    quest,
+    state,
+    source,
+    mark,
+    pinOverride,
+    tracked,
+    labels,
+    labelIds,
+    onTrack,
+    onEdit,
+    startOpen,
+    pinMaps,
+    onShowPins,
+}: Props) {
     const dispatch = useDispatch<DesktopDispatch>();
     const questId = quest.id;
 
     return (
-        <Accordion disableGutters slotProps={{ transition: { unmountOnExit: true } }}>
+        <Accordion disableGutters defaultExpanded={startOpen} slotProps={{ transition: { unmountOnExit: true } }}>
             {/* A div: the star and the group button inside it are real buttons, and buttons can't nest. */}
             <AccordionSummary component="div">
                 <div className="desktop-quest-summary">
@@ -166,14 +206,14 @@ function QuestRow({ quest, state, source, mark, pinOverride, tracked, labels, la
                 </div>
             </AccordionSummary>
             <AccordionDetails>
-                <Objectives quest={quest} />
+                <Objectives quest={quest} pinMaps={pinMaps} onShowPins={onShowPins} />
             </AccordionDetails>
         </Accordion>
     );
 }
 
 // The store hands out new quest objects whenever the shown pins change, so the quest is compared by
-// the fields the row reads.
+// the fields the row reads. The pins of an objective never change during a session, so they aren't compared.
 function sameQuest(a: PageQuest, b: PageQuest) {
     return (
         a === b ||
@@ -198,6 +238,9 @@ const sameProps = (a: Props, b: Props) =>
     a.labelIds === b.labelIds &&
     a.onTrack === b.onTrack &&
     a.onEdit === b.onEdit &&
+    a.startOpen === b.startOpen &&
+    a.pinMaps === b.pinMaps &&
+    a.onShowPins === b.onShowPins &&
     sameQuest(a.quest, b.quest);
 
 export default memo(QuestRow, sameProps);

@@ -87,7 +87,7 @@ afterEach(cleanup);
 function makeStore() {
     const store = configureStore({
         reducer: {
-            quests: (state = { data: { tasks: TASKS } }) => state,
+            quests: (state = { data: { tasks: hooks.quests } }) => state,
             tracker: trackerReducer,
             fir: firReducer,
             views: viewsReducer,
@@ -98,7 +98,7 @@ function makeStore() {
     store.dispatch(
         trackerLoaded({
             ...emptyTrackerData,
-            marks: { "q-alpha": { state: "accepted", at: now }, "q-bravo": { state: "accepted", at: now } },
+            marks: Object.fromEntries(hooks.quests.map((quest) => [quest.id, { state: "accepted" as const, at: now }])),
         }),
     );
     return store;
@@ -408,4 +408,108 @@ test("a row mounts only when it comes near the visible area", () => {
 test("Manage groups has the page's text colour", () => {
     renderPage();
     expect(screen.getByRole("button", { name: "Manage groups" }).className).toContain("MuiButton-colorInherit");
+});
+
+const at = (x: number) => ({ x, y: 0, z: x });
+const PIN_MAPS = [
+    { id: "m-customs", name: "Customs", normalizedName: "customs" },
+    { id: "m-factory", name: "Factory", normalizedName: "factory" },
+    { id: "m-night", name: "Night Factory", normalizedName: "night-factory" },
+];
+const PIN_QUEST = {
+    id: "q-pins",
+    name: "Pinned",
+    factionName: "Any",
+    trader: { id: "t-prapor", name: "Prapor" },
+    map: { id: "m-customs" },
+    taskRequirements: [],
+    failConditions: [],
+    objectives: [
+        {
+            ...objective("o-pins"),
+            zones: [
+                { id: "z1", map: { id: "m-customs" }, position: at(1) },
+                { id: "z2", map: { id: "m-night" }, position: at(2) },
+                { id: "z3", map: { id: "m-factory" }, position: at(3) },
+            ],
+        },
+        objective("o-none"),
+    ],
+};
+
+test("an objective leads to each map it has pins on", () => {
+    Object.assign(hooks, { quests: [...TASKS, PIN_QUEST], maps: PIN_MAPS });
+    const onShowPins = rs.fn();
+    render(
+        <Provider store={makeStore()}>
+            <QuestsPage onShowPins={onShowPins} />
+        </Provider>,
+    );
+    fireEvent.click(rowHeader("Pinned"));
+    const factory = screen.getByRole("button", { name: "Show on Factory: Objective o-pins" });
+    expect(factory.textContent).toBe("📍 Factory");
+    fireEvent.click(factory);
+    expect(onShowPins).toHaveBeenCalledWith(["factory", "night-factory"], "o-pins");
+    fireEvent.click(screen.getByRole("button", { name: "Show on Customs: Objective o-pins" }));
+    expect(onShowPins).toHaveBeenLastCalledWith(["customs"], "o-pins");
+});
+
+test("an objective without pins has no button, and neither does a page without the callback", () => {
+    Object.assign(hooks, { quests: [...TASKS, PIN_QUEST], maps: PIN_MAPS });
+    const { unmount } = render(
+        <Provider store={makeStore()}>
+            <QuestsPage onShowPins={rs.fn()} />
+        </Provider>,
+    );
+    fireEvent.click(rowHeader("Pinned"));
+    expect(screen.queryByRole("button", { name: "Show on Customs: Objective o-none" })).toBeNull();
+    unmount();
+    renderPage();
+    fireEvent.click(rowHeader("Pinned"));
+    expect(screen.queryByRole("button", { name: /^Show on/ })).toBeNull();
+});
+
+test("the quest from the map comes first, open, whatever the filters", () => {
+    Object.assign(hooks, { quests: [...TASKS, PIN_QUEST], maps: PIN_MAPS });
+    const store = makeStore();
+    render(
+        <Provider store={store}>
+            <QuestsPage fromMap="q-pins" />
+        </Provider>,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "zzz" } });
+    const sections = [...document.querySelectorAll(".desktop-section")];
+    expect(sections).toHaveLength(1);
+    expect(within(sections[0] as HTMLElement).getByRole("button", { name: /From the map/ })).toBeTruthy();
+    expect(within(sections[0] as HTMLElement).getByText("Objective o-pins")).toBeTruthy();
+    expect(screen.queryByText("No quests match.")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "" } });
+    expect(document.querySelector(".desktop-section")?.textContent).toContain("From the map");
+    // Its other place in the list stays.
+    expect(screen.getAllByText("Pinned")).toHaveLength(2);
+});
+
+test("an unknown quest from the map adds nothing", () => {
+    renderPage();
+    cleanup();
+    render(
+        <Provider store={makeStore()}>
+            <QuestsPage fromMap="nope" />
+        </Provider>,
+    );
+    expect(screen.queryByRole("button", { name: /From the map/ })).toBeNull();
+});
+
+test("closing sections never saves the one from the map", () => {
+    const store = makeStore();
+    render(
+        <Provider store={store}>
+            <QuestsPage fromMap="q-alpha" />
+        </Provider>,
+    );
+    const header = screen.getByRole("button", { name: /From the map/ });
+    expect(header.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(header);
+    expect(screen.getByText("Objective o-alpha")).toBeTruthy();
+    expect(store.getState().views.data.quests.collapsed).toEqual([]);
 });

@@ -22,11 +22,18 @@ import { questViewChanged } from "../views/viewsSlice";
 import { GROUP_NOUN, QUEST_NOUN } from "./quest-text";
 import { questFilterOptions, questSections, validQuestView } from "./quest-list";
 import { mapIndex } from "./quest-maps";
+import { pinMaps as buildPinMaps } from "./quest-pins";
 import QuestFilters from "./QuestFilters";
 import QuestRow, { type PageQuest } from "./QuestRow";
 import "./quests.css";
 
-export default function QuestsPage() {
+type Props = {
+    // The id of the quest whose name was clicked on the map.
+    fromMap?: string;
+    onShowPins?: (mapKeys: string[], objectiveId: string) => void;
+};
+
+export default function QuestsPage({ fromMap, onShowPins }: Props = {}) {
     const dispatch = useDispatch<DesktopDispatch>();
     const { data: quests, status: questsStatus } = useQuestsData() as { data: PageQuest[]; status: FetchStatus };
     const { data: maps, status: mapsStatus } = useMapsData() as {
@@ -76,7 +83,9 @@ export default function QuestsPage() {
                 : [],
         [ready, quests, trackerView.statuses, data.faction, view, search, data.tracked, data.groups, mapLookup],
     );
+    const pinMaps = useMemo(() => buildPinMaps(maps ?? []), [maps]);
     const byId = useMemo(() => new Map(quests.map((quest) => [quest.id, quest])), [quests]);
+    const fromQuest = ready && fromMap !== undefined ? byId.get(fromMap) : undefined;
     const tracked = useMemo(() => new Set(data.tracked), [data.tracked]);
     const collapsed = useMemo(() => new Set(savedView.collapsed), [savedView.collapsed]);
 
@@ -151,7 +160,31 @@ export default function QuestsPage() {
                     onManage={() => setManaging(true)}
                 />
             )}
-            {ready && sections.length === 0 && <div className="desktop-quests-hint">No quests match.</div>}
+            {ready && sections.length === 0 && !fromQuest && (
+                <div className="desktop-quests-hint">No quests match.</div>
+            )}
+            {fromQuest && (
+                // Always open, so it never touches the saved collapsed list.
+                <Section key="from-map" title="From the map" count="1" collapsed={false} locked onToggle={() => {}}>
+                    <LazyRow root={scroller} mounted>
+                        <QuestRow
+                            quest={fromQuest}
+                            state={trackerView.statuses.get(fromQuest.id)?.state}
+                            source={trackerView.statuses.get(fromQuest.id)?.source}
+                            mark={data.marks[fromQuest.id]?.state}
+                            pinOverride={data.pinOverrides[fromQuest.id]}
+                            tracked={tracked.has(fromQuest.id)}
+                            labels={data.groups.labels}
+                            labelIds={data.groups.assigned[fromQuest.id]}
+                            onTrack={trackQuest}
+                            onEdit={setEditing}
+                            startOpen
+                            pinMaps={pinMaps}
+                            onShowPins={onShowPins}
+                        />
+                    </LazyRow>
+                </Section>
+            )}
             {sections.map((section) => (
                 <Section
                     key={section.key}
@@ -182,6 +215,8 @@ export default function QuestsPage() {
                                     labelIds={data.groups.assigned[questId]}
                                     onTrack={trackQuest}
                                     onEdit={setEditing}
+                                    pinMaps={pinMaps}
+                                    onShowPins={onShowPins}
                                 />
                             </LazyRow>
                         );

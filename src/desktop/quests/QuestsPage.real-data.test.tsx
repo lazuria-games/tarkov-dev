@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 
 import { fetchMaps } from "../../features/maps/index.js";
@@ -26,7 +26,16 @@ const QUESTS = {
             taskRequirements: [],
             traderRequirements: [],
             failConditions: [],
-            objectives: [{ id: "o1", type: "visit", description: "Find it", optional: false, maps: [{ id: "m1" }] }],
+            objectives: [
+                {
+                    id: "o1",
+                    type: "visit",
+                    description: "Find it",
+                    optional: false,
+                    maps: [{ id: "m1" }],
+                    zones: [{ id: "z1", map: { id: "m1" }, position: { x: 1, y: 2, z: 3 } }],
+                },
+            ],
             startRewards: noRewards,
             finishRewards: noRewards,
             failureOutcome: noRewards,
@@ -67,4 +76,21 @@ test("renders with the store as it starts, and then with loaded data", () => {
     expect(screen.getByRole("button", { name: /Customs 1$/ })).toBeTruthy();
     expect(screen.getByText("Delivery From the Past")).toBeTruthy();
     expect(screen.getByText("Prapor")).toBeTruthy();
+});
+
+test("an objective's pin button works on the real hooks", () => {
+    const onShowPins = rs.fn();
+    render(
+        <Provider store={store}>
+            <QuestsPage onShowPins={onShowPins} />
+        </Provider>,
+    );
+    act(() => {
+        store.dispatch(fetchTraders.fulfilled(TRADERS, "r1", undefined));
+        store.dispatch(fetchMaps.fulfilled(MAPS, "r2", undefined));
+        store.dispatch(fetchQuests.fulfilled(QUESTS, "r3", undefined));
+    });
+    fireEvent.click(screen.getByText("Delivery From the Past"));
+    fireEvent.click(screen.getByRole("button", { name: "Show on Customs: Find it" }));
+    expect(onShowPins).toHaveBeenCalledWith(["customs"], "o1");
 });
