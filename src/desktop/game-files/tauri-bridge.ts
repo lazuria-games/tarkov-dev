@@ -22,3 +22,9 @@ export function loadState(): Promise<string | null> {
 export function saveState(contents: string): Promise<void> {
     return invoke("save_state", { contents });
 }
+
+// Writes a new .json file in the user's Downloads folder and resolves with its full path.
+// Rejects with "bad-file-name" when fileName is not a plain *.json name.
+export function exportProgress(fileName: string, contents: string): Promise<string> {
+    return invoke("export_progress", { fileName, contents });
+}

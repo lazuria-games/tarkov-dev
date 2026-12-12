@@ -12,6 +12,7 @@ pub fn run() {
             game_files::read_appended,
             state_file::load_state,
             state_file::save_state,
+            state_file::export_progress,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
