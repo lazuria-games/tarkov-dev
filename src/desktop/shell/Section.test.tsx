@@ -1,0 +1,30 @@
+import { afterEach, expect, rs, test } from "@rstest/core";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+import Section from "./Section";
+
+afterEach(cleanup);
+
+test("hides its content when collapsed", () => {
+    const onToggle = rs.fn();
+    render(
+        <Section title="Customs" count="3 quests" collapsed onToggle={onToggle}>
+            <p>inside</p>
+        </Section>,
+    );
+    expect(screen.queryByText("inside")).toBeNull();
+    const header = screen.getByRole("button", { name: /Customs/ });
+    expect(header.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(header);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+});
+
+test("shows its content when open", () => {
+    render(
+        <Section title="Customs" count="3 quests" collapsed={false} onToggle={() => {}}>
+            <p>inside</p>
+        </Section>,
+    );
+    expect(screen.getByText("inside")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Customs/ }).getAttribute("aria-expanded")).toBe("true");
+});
