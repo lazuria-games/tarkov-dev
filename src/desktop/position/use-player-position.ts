@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useDispatch } from "react-redux";
-import { useNavigate } from "react-router";
 
 import { setPlayerPosition } from "#src/features/settings/settingsSlice";
 import type { DesktopState } from "../desktop-state";
+import { useGoToMap } from "../shell/use-go-to-map";
 import { trailSet } from "./positionSlice";
 import { raidTrail } from "./trail";
 import type { ScreenshotFile, Trail, TrailPoint } from "./types";
@@ -27,7 +27,7 @@ export function usePlayerPosition(
     files: ScreenshotFile[],
 ): ScreenshotInfo {
     const dispatch = useDispatch();
-    const navigate = useNavigate();
+    const goToMap = useGoToMap();
     // On an unknown map `raid` is still the previous raid, so nothing can be drawn.
     const mapKey = raid && lastUnknownMap === null ? raid.mapKey : null;
     const raidAt = raid?.at ?? "";
@@ -69,9 +69,9 @@ export function usePlayerPosition(
         const followed = followedRef.current;
         if (trail && last && (!followed || (last.file !== followed.file && last.at >= followed.at))) {
             followedRef.current = last;
-            navigate(`/map/${trail.map}`);
+            goToMap(trail.map);
         }
-    }, [trail, dispatch, navigate]);
+    }, [trail, dispatch, goToMap]);
 
     return info;
 }

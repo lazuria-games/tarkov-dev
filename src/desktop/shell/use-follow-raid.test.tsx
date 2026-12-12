@@ -7,13 +7,17 @@ import { useFollowRaid } from "./use-follow-raid";
 
 type Raid = DesktopState["raid"];
 
-let goTo: (path: string) => void = () => {};
+let goTo: (path: string, options?: { state: unknown }) => void = () => {};
 
 function Probe({ raid }: { raid: Raid }) {
     useFollowRaid(raid);
     const location = useLocation();
     goTo = useNavigate();
-    return <output data-testid="location">{location.pathname}</output>;
+    return (
+        <output data-testid="location" data-state={location.state}>
+            {location.pathname}
+        </output>
+    );
 }
 
 function renderWith(raid: Raid) {
@@ -61,6 +65,17 @@ describe("following the raid's map", () => {
         rerender({ ...raid, endedAt: "2" });
         expect(location()).toBe("/map/woods");
         rerender({ ...raid });
+        expect(location()).toBe("/map/woods");
+    });
+
+    it("a raid on the map already shown leaves that page as it is", () => {
+        const { rerender } = renderWith(null);
+        act(() => goTo("/map/interchange", { state: "a pin" }));
+        rerender({ mapKey: "interchange", raw: "Interchange", at: "1", endedAt: null });
+        expect(location()).toBe("/map/interchange");
+        expect(screen.getByTestId("location").dataset.state).toBe("a pin");
+        // It counts as followed.
+        act(() => goTo("/map/woods"));
         expect(location()).toBe("/map/woods");
     });
 

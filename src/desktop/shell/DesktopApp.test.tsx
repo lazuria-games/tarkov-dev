@@ -442,27 +442,77 @@ for (const state of strangeStates) {
     });
 }
 
-test("a raid starting moves to its map and drops the pin being looked at", async () => {
+// A game folder with one session, whose log and screenshots the test fills while the app runs.
+function fakeGame() {
     const session = "log_2026.12.12_8-00-00_1.3.5.1.48982";
-    let log = "";
+    const game = { log: "", shots: [] as { name: string; modified: number }[] };
     const original = tauri.invoke;
     tauri.invoke = async (command, args) => {
         const path = String(args?.path);
         if (command === "list_dir" && path === "D:\\Logs") return [session];
         if (command === "list_dir" && path.endsWith(session)) return [`${session.slice(4)} application_000.log`];
+        if (command === "list_files") return [...game.shots];
         if (command === "read_appended") {
-            return { text: log.slice(Number(args?.offset)), nextOffset: log.length };
+            return { text: game.log.slice(Number(args?.offset)), nextOffset: game.log.length };
         }
         return original(command, args);
     };
+    const raid = (time: string, bundle: string) => {
+        const head = `2026-12-12 ${time}.000|1.3.5.1.48982|Info|application|`;
+        game.log += `${head}scene preset path:maps/${bundle}.bundle rcid=<x>\n`;
+    };
+    const shot = (x: number, time: string) => {
+        game.shots.push({
+            name: `2026-12-12[10-05]_${x}.00, 0.00, 0.00_0.0, 0.0, 0.0, 1.0 (0).png`,
+            modified: Date.parse(`2026-12-12T${time}.000`),
+        });
+    };
+    return { raid, shot };
+}
+const playerX = () => desktopStore.getState().settings.playerPosition?.position.x;
+const slow = { timeout: 4000 }; // the folders are read every 2 seconds
+
+test("a raid starting moves to its map and drops the pin being looked at", async () => {
+    const { raid } = fakeGame();
     await renderApp();
     await mapShows("customs", "nothing");
     click("Pin in the panel");
     await mapShows("customs", "o-panel");
-    log =
-        "2026-12-12 10:00:00.000|1.3.5.1.48982|Info|application|scene preset path:maps/woods_preset.bundle rcid=<x>\n";
-    expect(await screen.findByText("Map woods, looking at nothing", {}, { timeout: 4000 })).toBeTruthy();
+    raid("10:00:00", "woods_preset");
+    expect(await screen.findByText("Map woods, looking at nothing", {}, slow)).toBeTruthy();
 });
+
+test("a raid and screenshots on the map being looked at keep the pin", async () => {
+    const { raid, shot } = fakeGame();
+    await renderApp();
+    await mapShows("customs", "nothing");
+    click("Pin in the panel");
+    await mapShows("customs", "o-panel");
+    raid("10:00:00", "customs_preset");
+    shot(1, "10:05:00");
+    await waitFor(() => expect(playerX()).toBe(1), slow);
+    await pause(50);
+    expect(screen.getByText("Map customs, looking at o-panel")).toBeTruthy();
+    shot(2, "10:05:10");
+    await waitFor(() => expect(playerX()).toBe(2), slow);
+    await pause(50);
+    expect(screen.getByText("Map customs, looking at o-panel")).toBeTruthy();
+}, 15000);
+
+test("a raid and a screenshot open the map from another tab", async () => {
+    const { raid, shot } = fakeGame();
+    await renderApp();
+    await mapShows("customs", "nothing");
+    click("Quests");
+    await screen.findByText("Quests page");
+    raid("10:00:00", "customs_preset");
+    expect(await screen.findByText("Map customs, looking at nothing", {}, slow)).toBeTruthy();
+    click("FIR items");
+    await screen.findByText("FIR page");
+    shot(1, "10:05:00");
+    expect(await screen.findByText("Map customs, looking at nothing", {}, slow)).toBeTruthy();
+}, 15000);
+
 test("the pages get the same callbacks on every render", async () => {
     await renderApp();
     await mapShows("customs", "nothing");

@@ -27,13 +27,17 @@ const newStore = () => configureStore({ reducer: { settings: settingsReducer, po
 let store: ReturnType<typeof newStore>;
 let actions: string[];
 let info: ScreenshotInfo;
-let goTo: (path: string) => void = () => {};
+let goTo: (path: string, options?: { state: unknown }) => void = () => {};
 
 function Probe({ raid, lastUnknownMap = null, files = [] }: Props) {
     info = usePlayerPosition(raid, lastUnknownMap, files);
     const location = useLocation();
     goTo = useNavigate();
-    return <output data-testid="location">{location.pathname}</output>;
+    return (
+        <output data-testid="location" data-state={location.state}>
+            {location.pathname}
+        </output>
+    );
 }
 
 const tree = (props: Props) => (
@@ -75,6 +79,17 @@ describe("the player's position from screenshots", () => {
         expect(trail()?.points.map((point) => point.position.x)).toEqual([1]);
         expect(location()).toBe("/map/customs");
         expect(info).toEqual({ last: start + 10_000, withoutPosition: 0 });
+    });
+
+    it("a screenshot on the map already shown moves the arrow and leaves that page as it is", () => {
+        const { rerender } = renderWith({ raid: customs, files: [shot(1, 10)] });
+        act(() => goTo("/map/customs", { state: "a pin" }));
+        rerender({ raid: customs, files: [shot(1, 10), shot(2, 20)] });
+        expect(playerPosition()).toEqual(arrow("customs", 2));
+        expect(screen.getByTestId("location").dataset.state).toBe("a pin");
+        // It counts as followed.
+        act(() => goTo("/map/woods"));
+        expect(location()).toBe("/map/woods");
     });
 
     it("existing screenshots of the raid rebuild the trail", () => {

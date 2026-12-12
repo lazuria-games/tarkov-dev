@@ -39,6 +39,10 @@
     border: 0;
 }
 
+.desktop-quest-star[aria-pressed="false"] {
+    color: #999;
+}
+
 .desktop-quest-trader {
     font-size: 12px;
     color: #b8b8b8;

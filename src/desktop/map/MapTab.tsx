@@ -38,6 +38,16 @@ type DrawnMap = { map: L.Map; mapKey: string; showLevelOf: (marker: L.Marker) =>
 type FocusQuest = PopupQuest & { objectives: (PinObjective & PopupObjective)[] };
 type Done = { objectiveId: string; shownByHand: boolean };
 
+// Takes a Leaflet map apart, but only after every effect of the page has cleaned up: they may still use it.
+function freeLater(map: L.Map) {
+    setTimeout(() => {
+        // Or the end of a zoom or a pan under way would look for what is gone.
+        map._animatingZoom = false;
+        map._panAnim?.off();
+        map.remove();
+    });
+}
+
 export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props) {
     const store = useStore<DesktopRootState>();
     const quests = (useQuestsData() as { data: FocusQuest[] }).data;
@@ -56,6 +66,17 @@ export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props
         removePinsRef.current?.();
         removePinsRef.current = null;
     }, []);
+
+    // The page never frees its Leaflet map, and each one keeps thousands of elements. In a ref: the state
+    // above may never be set when the tab closes right after a map was drawn.
+    const mapRef = useRef<L.Map | null>(null);
+    useEffect(
+        () => () => {
+            if (mapRef.current) freeLater(mapRef.current);
+            mapRef.current = null;
+        },
+        [],
+    );
 
     const onOpenQuestRef = useRef(onOpenQuest);
     useEffect(() => {
@@ -82,8 +103,11 @@ export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props
         onOpenQuest: (questId) => onOpenQuestRef.current(questId),
     }));
     const [companion] = useState(() => ({
-        onMapDrawn: (map: L.Map, drawnKey: string, showLevelOf: DrawnMap["showLevelOf"]) =>
-            setDrawn({ map, mapKey: drawnKey, showLevelOf }),
+        onMapDrawn: (map: L.Map, drawnKey: string, showLevelOf: DrawnMap["showLevelOf"]) => {
+            if (mapRef.current && mapRef.current !== map) freeLater(mapRef.current);
+            mapRef.current = map;
+            setDrawn({ map, mapKey: drawnKey, showLevelOf });
+        },
         decoratePopup: (content: HTMLElement, link: HTMLAnchorElement, quest: PopupQuest, objective: PopupObjective) =>
             addPopupControls(content, link, quest, objective, actions),
     }));

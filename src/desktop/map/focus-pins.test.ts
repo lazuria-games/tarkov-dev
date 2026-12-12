@@ -121,6 +121,63 @@ test("neither does one that ends before the next frame", async () => {
     expectCenter(20, 10);
 });
 
+// Like the page on a new map while a raid is on: the view is outside the map's bounds, and the pan to the
+// player is on its way back inside when the pins are asked for.
+async function panFromOutside() {
+    map.setMaxBounds([
+        [-30, -30],
+        [300, 300],
+    ]);
+    map.setView([70, 100], 2, { animate: true });
+    await wait(30);
+    expect(map.getBounds().contains([-31, -31])).toBe(true); // still outside
+}
+
+test("a pan that comes from outside the map's bounds doesn't take the map away from the pin", async () => {
+    await panFromOutside();
+    show([item(60, 60)]);
+    expectCenter(60, 60);
+    await wait(400);
+    expectCenter(60, 60);
+});
+
+test("nor from several pins", async () => {
+    await panFromOutside();
+    show([item(40, 30), item(128, 90)]);
+    await wait(400);
+    expect(map.getBounds().contains([30, 40])).toBe(true);
+    expect(map.getBounds().contains([90, 128])).toBe(true);
+});
+
+test("nor when a zoom animation ends during that pan", async () => {
+    await beginZoom();
+    show([item(80, 80)]);
+    map.setMaxBounds([
+        [30, 30],
+        [300, 300],
+    ]);
+    map.setView([70, 100], map.getZoom(), { animate: true });
+    (map as L.Map & { _onZoomTransitionEnd: () => void })._onZoomTransitionEnd();
+    expectCenter(80, 80);
+    await wait(400);
+    expectCenter(80, 80);
+});
+
+test("the map's bounds still hold, without a move afterwards", async () => {
+    await panFromOutside();
+    show([item(-28, 60)]);
+    expectCenter(60, 20); // half a view from the edge at -30
+    await wait(400);
+    expectCenter(60, 20);
+    map.setView([60, -100], 3, { animate: false });
+    expectCenter(60, 20);
+});
+
+test("a map without bounds gets none", () => {
+    show([zone]);
+    expect(map.options.maxBounds ?? null).toBeNull();
+});
+
 test("removing during a zoom animation leaves the map to it", async () => {
     await beginZoom();
     show([zone]).remove(); // before the next frame
@@ -145,6 +202,11 @@ test("several pins are all in view and none opens", () => {
     }
     expect(popups()).toHaveLength(0);
     expect(onLevel).not.toHaveBeenCalled();
+});
+
+test("several pins close together keep their surroundings in view", () => {
+    show([item(0, 0), item(1, 0), item(0, 1)]);
+    expect(map.getZoom()).toBe(4); // one more than a single pin gets
 });
 
 test("clicking the map reports once", async () => {

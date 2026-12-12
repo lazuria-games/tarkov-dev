@@ -4,12 +4,13 @@ declare module "leaflet" {
         type LatLngTuple = [number, number];
         type LatLng = { lat: number; lng: number };
         type PointTuple = [number, number];
-        type ViewOptions = { animate?: boolean; padding?: PointTuple };
+        type ViewOptions = { animate?: boolean; padding?: PointTuple; maxZoom?: number };
 
         interface Evented {
             on(types: string, listener: () => void): this;
             once(types: string, listener: () => void): this;
             off(types: string, listener: () => void): this;
+            off(): this; // every listener
             listens(type: string): boolean;
             fire(type: string): this;
         }
@@ -41,6 +42,10 @@ declare module "leaflet" {
             setView(center: LatLngTuple, zoom: number, options?: ViewOptions): this;
             fitBounds(bounds: LatLngBounds | LatLngTuple[], options?: ViewOptions): this;
             invalidateSize(options?: ViewOptions): this;
+            stop(): this;
+            setMaxBounds(bounds: LatLngBounds | LatLngTuple[] | null): this;
+            panInsideBounds(bounds: LatLngBounds, options?: ViewOptions): this;
+            options: { maxBounds?: LatLngBounds | null };
             remove(): this;
             getCenter(): LatLng;
             getZoom(): number;
@@ -53,6 +58,8 @@ declare module "leaflet" {
             eachLayer(callback: (layer: Layer) => void): this;
             // Leaflet's own state: an animated zoom is under way.
             _animatingZoom?: boolean;
+            // And its pans, with the element they move.
+            _panAnim?: Evented & { _el?: HTMLElement };
             // Set by the map page.
             layerControl: { getContainer(): HTMLElement };
         }

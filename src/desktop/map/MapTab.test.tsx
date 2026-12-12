@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import L from "leaflet";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Provider } from "react-redux";
 import { MemoryRouter, Route, Routes, useParams } from "react-router";
 
@@ -34,12 +34,21 @@ const page = {
     companions: [] as Companion[],
     level: rs.fn<(marker: L.Marker) => void>(),
     draw: () => {},
+    renew: () => {}, // a new page, and so a new map, in the same tab
     panOnDraw: false,
     slow: false, // draws only when the test says so
 };
 
+function FakeMapPage(props: { companion: Companion }) {
+    const [version, setVersion] = useState(0);
+    useEffect(() => {
+        page.renew = () => setVersion((old) => old + 1);
+    }, []);
+    return <FakeMap key={version} {...props} />;
+}
+
 // Stands in for the map page: one Leaflet map for its whole life, drawn again when the map changes.
-function FakeMapPage({ companion }: { companion: Companion }) {
+function FakeMap({ companion }: { companion: Companion }) {
     const { currentMap } = useParams();
     const hostRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<L.Map>(null);
@@ -57,6 +66,9 @@ function FakeMapPage({ companion }: { companion: Companion }) {
         map.layerControl = { getContainer: () => layers };
         mapRef.current = map;
         Object.assign(page, { map, layers });
+        return () => {
+            map.setView([1, 1], 3, { animate: false }); // throws on a map that was removed
+        };
     }, []);
     useEffect(() => {
         page.companions.push(companion);
@@ -149,10 +161,10 @@ beforeEach(() => {
     page.slow = false;
 });
 
-afterEach(() => {
-    cleanup();
-    page.map.remove();
+afterEach(async () => {
     rs.useRealTimers();
+    cleanup();
+    await pause(5); // the tab frees the map a moment later
     rs.unstubAllGlobals();
 });
 
@@ -407,6 +419,81 @@ test("opening the panel tells the map its size", async () => {
     expect(invalidateSize.mock.calls).toEqual([[{ animate: false }]]);
     fireEvent.click(screen.getByRole("button", { name: "Show panel" }));
     expect(invalidateSize).toHaveBeenCalledTimes(2);
+});
+
+test("leaving the tab frees the map once, after the page has let go of it", async () => {
+    const { unmount } = await setup({ focus: { objectiveId: "o1", token: "a" } });
+    const remove = rs.spyOn(page.map, "remove");
+    unmount();
+    await pause(5);
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(container().querySelector(".leaflet-pane")).toBeNull();
+    await pause(50);
+    expect(remove).toHaveBeenCalledTimes(1);
+});
+
+test("leaving the tab in the middle of a zoom frees the map without an error", async () => {
+    const { unmount } = await setup();
+    const map = page.map;
+    // jsdom has no transitions, so Leaflet wouldn't animate by itself.
+    Object.assign(map, { _zoomAnimated: true });
+    map.setView([1, 1], 4, { animate: true });
+    await waitFor(() => expect(map._animatingZoom).toBe(true));
+    const remove = rs.spyOn(map, "remove");
+    unmount();
+    await pause(400); // an error in a timer fails the run
+    expect(remove).toHaveBeenCalledTimes(1);
+});
+
+test("nor does a pan under way give one", async () => {
+    const { unmount } = await setup();
+    const map = page.map;
+    // This pan interrupts Leaflet's own way back into these bounds, and Leaflet loses hold of that one.
+    map.setMaxBounds([
+        [20, 20],
+        [900, 900],
+    ]);
+    map.setView([70, 80], 3, { animate: true });
+    const remove = rs.spyOn(map, "remove");
+    unmount();
+    await pause(400);
+    expect(remove).toHaveBeenCalledTimes(1);
+});
+
+test("leaving the tab before the map was drawn works, also in the moment it is", async () => {
+    page.slow = true;
+    const first = await setup();
+    first.unmount();
+    await pause(5);
+
+    const second = await setup();
+    const remove = rs.spyOn(page.map, "remove");
+    act(() => {
+        page.draw();
+        second.unmount();
+    });
+    await pause(5);
+    expect(remove).toHaveBeenCalledTimes(1);
+});
+
+test("a new map in the same tab frees the old one", async () => {
+    const { unmount } = await setup({ focus: { objectiveId: "o1", token: "a" } });
+    const old = page.map;
+    const removeOld = rs.spyOn(old, "remove");
+    act(() => page.renew());
+    await pause(5);
+    expect(page.map).not.toBe(old);
+    expect(removeOld).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("complementary", { name: "Map panel" }).contains(page.layers)).toBe(true);
+
+    const removeNew = rs.spyOn(page.map, "remove");
+    act(() => page.draw());
+    await pause(5);
+    expect(removeNew).not.toHaveBeenCalled();
+    unmount();
+    await pause(5);
+    expect(removeNew).toHaveBeenCalledTimes(1);
+    expect(removeOld).toHaveBeenCalledTimes(1);
 });
 
 test("the layer control ends up in the panel", async () => {

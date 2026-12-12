@@ -81,6 +81,10 @@ button.desktop-panel-icon {
     color: #e5e200;
 }
 
+.desktop-panel-star[aria-pressed="false"] {
+    color: #999;
+}
+
 .desktop-panel-note {
     font-size: 12px;
     color: #b8b8b8;
@@ -154,6 +158,7 @@ button.desktop-panel-icon {
 .desktop-panel-objective-text {
     flex: 1;
     min-width: 0;
+    padding: 4px 0; /* long texts of two objectives would touch */
 }
 
 /* The layer control, outside the map. What it took from .leaflet-container is set again here. */
