@@ -77,8 +77,9 @@ Each stage is usable on its own and gets its own plan.
   unmasked.
 
 **Screenshots**
-- The default folder `Documents\Escape from Tarkov\Screenshots` did not exist yet. The game's screenshot
-  key is Print Screen, which Windows probably takes for the Snipping Tool.
+- The folder is `Documents\Escape from Tarkov\Screenshots`, confirmed by the player. It was created on
+  2026-12-11 and is still empty. The game's screenshot key is Print Screen, which Windows may take for
+  the Snipping Tool.
 - The file name is expected to hold the position and the rotation:
   `YYYY-MM-DD[HH-MM]_x, y, z_qx, qy, qz, qw_<n> (<k>).png`. **Unverified.** Stage 4 starts only after one
   real sample confirms it.
