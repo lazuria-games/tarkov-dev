@@ -9,7 +9,7 @@ test("watching with a raid", () => {
     const state = {
         ...initialDesktopState,
         logStatus: { state: "watching" as const, session: "s" },
-        raid: { mapKey: "interchange", raw: "shopping_mall", at: "2026-12-11T12:37:03.881" },
+        raid: { mapKey: "interchange", raw: "shopping_mall", at: "2026-12-11T12:37:03.881", endedAt: null },
     };
     expect(statusText(state, name)).toBe("Logs: watching · Raid: Interchange (shopping_mall) · 12:37");
 });

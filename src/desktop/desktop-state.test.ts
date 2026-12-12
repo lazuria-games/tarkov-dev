@@ -1,7 +1,7 @@
-import { expect, test } from "@rstest/core";
+import { describe, expect, test } from "@rstest/core";
 
-import { desktopReducer, initialDesktopState } from "./desktop-state";
-import type { RaidMapLoaded } from "./game-files/types";
+import { type DesktopState, desktopReducer, initialDesktopState } from "./desktop-state";
+import type { GameEvent, RaidEnded, RaidMapLoaded } from "./game-files/types";
 
 const event = (raw: string, mapKey: string | null, at: string): RaidMapLoaded => ({
     type: "raidMapLoaded",
@@ -9,6 +9,8 @@ const event = (raw: string, mapKey: string | null, at: string): RaidMapLoaded =>
     mapKey,
     at,
 });
+
+const end = (at: string): RaidEnded => ({ type: "raidEnded", at });
 
 const onReserve = desktopReducer(initialDesktopState, {
     type: "raidEvents",
@@ -23,7 +25,12 @@ test("last known event wins", () => {
             event("city_preset", "streets-of-tarkov", "2026-12-11T11:00:00.000"),
         ],
     });
-    expect(state.raid).toEqual({ mapKey: "streets-of-tarkov", raw: "city_preset", at: "2026-12-11T11:00:00.000" });
+    expect(state.raid).toEqual({
+        mapKey: "streets-of-tarkov",
+        raw: "city_preset",
+        at: "2026-12-11T11:00:00.000",
+        endedAt: null,
+    });
 });
 
 test("unknown map keeps current", () => {
@@ -74,4 +81,71 @@ test("screenshot status is kept", () => {
     });
     expect(state.screenshotStatus).toEqual({ state: "watching" });
     expect(state.logStatus).toEqual(initialDesktopState.logStatus);
+});
+
+test("equal statuses keep the state object", () => {
+    const logs = { state: "error" as const, session: "s", message: "busy" };
+    const withLogs = desktopReducer(initialDesktopState, { type: "logStatus", status: logs });
+    expect(desktopReducer(withLogs, { type: "logStatus", status: { ...logs } })).toBe(withLogs);
+    for (const change of [{ state: "watching" as const }, { session: "t" }, { message: "other" }]) {
+        const status = { ...logs, ...change };
+        expect(desktopReducer(withLogs, { type: "logStatus", status }).logStatus).toEqual(status);
+    }
+
+    const shots = { state: "error" as const, message: "busy" };
+    const withShots = desktopReducer(initialDesktopState, { type: "screenshotStatus", status: shots });
+    expect(desktopReducer(withShots, { type: "screenshotStatus", status: { ...shots } })).toBe(withShots);
+    const other = { ...shots, message: "other" };
+    expect(desktopReducer(withShots, { type: "screenshotStatus", status: other }).screenshotStatus).toEqual(other);
+});
+
+describe("the end of a raid", () => {
+    const raidEvents = (state: DesktopState, ...events: GameEvent[]) =>
+        desktopReducer(state, { type: "raidEvents", events });
+
+    test("ends once and keeps the first time", () => {
+        const ended = raidEvents(onReserve, end("2026-12-11T10:30:00.000"));
+        expect(ended.raid).toEqual({ ...onReserve.raid, endedAt: "2026-12-11T10:30:00.000" });
+        // The line is written again in the menu.
+        expect(raidEvents(ended, end("2026-12-11T10:31:00.000"))).toBe(ended);
+    });
+
+    test("menu lines before any raid do nothing", () => {
+        expect(raidEvents(initialDesktopState, end("2026-12-11T09:00:00.000"))).toBe(initialDesktopState);
+    });
+
+    test("the end of a raid on an unknown map leaves the previous raid alone", () => {
+        const unknown = raidEvents(onReserve, event("new_map", null, "2026-12-11T11:00:00.000"));
+        expect(raidEvents(unknown, end("2026-12-11T11:30:00.000"))).toBe(unknown);
+    });
+
+    test("the next map is a raid that goes on", () => {
+        const ended = raidEvents(onReserve, end("2026-12-11T10:30:00.000"));
+        const next = raidEvents(ended, event("woods_preset", "woods", "2026-12-11T11:00:00.000"));
+        expect(next.raid).toEqual({
+            mapKey: "woods",
+            raw: "woods_preset",
+            at: "2026-12-11T11:00:00.000",
+            endedAt: null,
+        });
+    });
+
+    test("a whole session in one batch", () => {
+        const session = [
+            event("rezerv_base_preset", "reserve", "2026-12-11T10:00:00.000"),
+            end("2026-12-11T10:30:00.000"),
+            end("2026-12-11T10:31:00.000"),
+            event("woods_preset", "woods", "2026-12-11T11:00:00.000"),
+            end("2026-12-11T11:30:00.000"),
+        ];
+        const state = raidEvents(initialDesktopState, ...session);
+        expect(state.raid).toEqual({
+            mapKey: "woods",
+            raw: "woods_preset",
+            at: "2026-12-11T11:00:00.000",
+            endedAt: "2026-12-11T11:30:00.000",
+        });
+        // Replayed, as after a settings change.
+        expect(raidEvents(state, ...session)).toBe(state);
+    });
 });

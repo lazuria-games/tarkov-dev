@@ -37,21 +37,31 @@ afterEach(cleanup);
 
 describe("following the raid's map", () => {
     it("moves to the map of a raid", () => {
-        renderWith({ mapKey: "interchange", raw: "Interchange", at: "1" });
+        renderWith({ mapKey: "interchange", raw: "Interchange", at: "1", endedAt: null });
         expect(location()).toBe("/map/interchange");
     });
 
     it("lets the user look at another map during the same raid", () => {
-        renderWith({ mapKey: "interchange", raw: "Interchange", at: "1" });
+        renderWith({ mapKey: "interchange", raw: "Interchange", at: "1", endedAt: null });
         act(() => goTo("/map/woods"));
         expect(location()).toBe("/map/woods");
     });
 
     it("moves again when a new raid starts", () => {
-        const { rerender } = renderWith({ mapKey: "interchange", raw: "Interchange", at: "1" });
+        const { rerender } = renderWith({ mapKey: "interchange", raw: "Interchange", at: "1", endedAt: null });
         act(() => goTo("/map/woods"));
-        rerender({ mapKey: "interchange", raw: "Interchange", at: "2" });
+        rerender({ mapKey: "interchange", raw: "Interchange", at: "2", endedAt: null });
         expect(location()).toBe("/map/interchange");
+    });
+
+    it("stays put when the raid ends or is rebuilt from the log", () => {
+        const raid = { mapKey: "interchange", raw: "Interchange", at: "1", endedAt: null };
+        const { rerender } = renderWith(raid);
+        act(() => goTo("/map/woods"));
+        rerender({ ...raid, endedAt: "2" });
+        expect(location()).toBe("/map/woods");
+        rerender({ ...raid });
+        expect(location()).toBe("/map/woods");
     });
 
     it("stays put while there is no raid", () => {

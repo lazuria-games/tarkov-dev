@@ -7,6 +7,10 @@ export type RaidMapLoaded = {
     at: string;
 };
 
+// The game went back to the menu. Also logged, repeatedly, while in the menu.
+// `at` is the log timestamp in local time.
+export type RaidEnded = { type: "raidEnded"; at: string };
+
 export type LogStatus = {
     state: "idle" | "watching" | "missing-folder" | "error";
     session?: string;
@@ -20,4 +24,4 @@ export type QuestEvent = {
     at: number;
 };
 
-export type GameEvent = RaidMapLoaded | QuestEvent;
+export type GameEvent = RaidMapLoaded | RaidEnded | QuestEvent;

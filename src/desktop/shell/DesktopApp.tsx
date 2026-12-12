@@ -54,7 +54,8 @@ const SAVE_DELAY_MS = 500;
 // One constant, so renders without files don't look like a new list.
 const NO_FILES: ScreenshotFile[] = [];
 
-const isQuestEvent = (event: GameEvent): event is QuestEvent => event.type !== "raidMapLoaded";
+const isQuestEvent = (event: GameEvent): event is QuestEvent =>
+    event.type === "questAccepted" || event.type === "questTurnedIn";
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
 

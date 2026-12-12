@@ -171,3 +171,27 @@ test("re-reads an unfinished push block", async () => {
         [{ type: "questTurnedIn", taskId: TASK, at: new Date("2026-12-11T14:30:00.000").getTime() }],
     ]);
 });
+
+test("a failing push read doesn't lose the raid events", async () => {
+    const { entries, deps } = sessionWithPush(pushBlock("14:31:00.000", 10, "description"));
+    entries.set(appLog(NEW), line("14:30:00.000", "city_preset"));
+    const { readAppended } = deps;
+    let failed = false;
+    deps.readAppended = async (path, offset) => {
+        if (path === pushLog(NEW) && !failed) {
+            failed = true;
+            throw "sharing-violation";
+        }
+        return readAppended(path, offset);
+    };
+    const { follower, batches, statuses } = follow(deps);
+    await follower.poll();
+    expect(batches.map(mapKeys)).toEqual([["streets-of-tarkov"]]);
+    expect(last(statuses)).toEqual({ state: "error", session: NEW, message: "sharing-violation" });
+    await follower.poll();
+    expect(batches).toHaveLength(2);
+    expect(batches[1]).toEqual([
+        { type: "questAccepted", taskId: TASK, at: new Date("2026-12-11T14:31:00.000").getTime() },
+    ]);
+    expect(last(statuses)).toEqual({ state: "watching", session: NEW });
+});

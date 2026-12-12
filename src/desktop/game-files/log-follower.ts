@@ -54,12 +54,15 @@ export class LogFollower {
         try {
             const sessionDir = joinPath(this.logsDir, session);
             const files = await this.deps.listDir(sessionDir);
-            const events: GameEvent[] = [];
             const file = applicationLogFile(files);
             if (file) {
                 const { text, nextOffset } = await this.deps.readAppended(joinPath(sessionDir, file), this.offset);
                 this.offset = nextOffset;
-                events.push(...parseApplicationLog(text));
+                // Reported before the push file is touched: if reading that one fails, these are not read again.
+                const raidEvents = parseApplicationLog(text);
+                if (raidEvents.length > 0) {
+                    this.onEvents(raidEvents);
+                }
             }
             const pushFiles = pushLogFiles(files);
             const pushFile = pushFiles.length > 0 ? pushFiles[pushFiles.length - 1] : null;
@@ -75,10 +78,9 @@ export class LogFollower {
                 const { events: questEvents, rest } = parsePushNotifications(text);
                 // An unfinished notification at the end is read again on the next poll.
                 this.pushOffset = nextOffset - utf8Length(rest);
-                events.push(...questEvents);
-            }
-            if (events.length > 0) {
-                this.onEvents(events);
+                if (questEvents.length > 0) {
+                    this.onEvents(questEvents);
+                }
             }
             this.onStatus({ state: "watching", session });
         } catch (error) {

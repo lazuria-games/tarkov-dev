@@ -86,9 +86,11 @@ export default function StatusStrip({ state, mapName, quests, screenshots }: Pro
         state.logStatus.state === "missing-folder" ||
         state.logStatus.state === "error" ||
         state.screenshotStatus.state === "error";
+    const text = statusText(state, mapName, quests, screenshots);
     return (
-        <div className={`desktop-status${problem ? " desktop-status-problem" : ""}`} role="status">
-            {statusText(state, mapName, quests, screenshots)}
+        // The strip is cut off when the window is narrow; the tooltip has the whole text.
+        <div className={`desktop-status${problem ? " desktop-status-problem" : ""}`} role="status" title={text}>
+            {text}
         </div>
     );
 }

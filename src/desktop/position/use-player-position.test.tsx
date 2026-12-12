@@ -14,7 +14,7 @@ type Props = { raid: DesktopState["raid"]; lastUnknownMap?: string | null; files
 
 const RAID_AT = "2026-12-11T22:45:22.000";
 const start = Date.parse(RAID_AT);
-const customs = { mapKey: "customs", raw: "bigmap", at: RAID_AT };
+const customs = { mapKey: "customs", raw: "bigmap", at: RAID_AT, endedAt: null };
 
 // A valid name at position x, 0, 0 facing 0 degrees, taken `seconds` into the raid.
 const shot = (x: number, seconds: number): ScreenshotFile => ({
@@ -135,9 +135,24 @@ describe("the player's position from screenshots", () => {
     it("the arrow follows a raid that reaches the app after its first screenshot", () => {
         const files = [shot(1, 10)];
         const { rerender } = renderWith({ raid: customs, files });
-        rerender({ raid: { mapKey: "woods", raw: "Woods", at: "2026-12-11T22:45:30.000" }, files });
+        rerender({ raid: { mapKey: "woods", raw: "Woods", at: "2026-12-11T22:45:30.000", endedAt: null }, files });
         expect(playerPosition()).toEqual(arrow("woods", 1));
         expect(trail()?.map).toBe("woods");
+    });
+
+    it("the finished raid's drawing stays and later screenshots change nothing", () => {
+        const files = [shot(1, 10), shot(2, 20)];
+        const { rerender } = renderWith({ raid: customs, files });
+        act(() => goTo("/map/woods"));
+        actions.length = 0;
+        const ended = { ...customs, endedAt: "2026-12-11T22:46:00.000" };
+        rerender({ raid: ended, files });
+        rerender({ raid: ended, files: [...files, shot(3, 60)] });
+        expect(actions).toEqual([]);
+        expect(playerPosition()).toEqual(arrow("customs", 2));
+        expect(trail()?.points.map((point) => point.position.x)).toEqual([1, 2]);
+        expect(location()).toBe("/map/woods");
+        expect(info).toEqual({ last: start + 20_000, withoutPosition: 0 });
     });
 
     it("renders without a change dispatch nothing", () => {

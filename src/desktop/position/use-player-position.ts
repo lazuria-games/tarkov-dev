@@ -31,14 +31,15 @@ export function usePlayerPosition(
     // On an unknown map `raid` is still the previous raid, so nothing can be drawn.
     const mapKey = raid && lastUnknownMap === null ? raid.mapKey : null;
     const raidAt = raid?.at ?? "";
+    const endedAt = raid?.endedAt ?? null;
     const { trail, info } = useMemo(() => {
         if (mapKey === null) {
             return { trail: null, info: { last: null, withoutPosition: 0 } };
         }
-        const { points, withoutPosition } = raidTrail(files, raidAt);
+        const { points, withoutPosition } = raidTrail(files, raidAt, endedAt);
         const trail: Trail = points.length > 0 ? { map: mapKey, points } : null;
         return { trail, info: { last: lastPoint(trail)?.at ?? null, withoutPosition } };
-    }, [mapKey, raidAt, files]);
+    }, [mapKey, raidAt, endedAt, files]);
 
     // What the store shows now; undefined until the first render replaced whatever arrow
     // localStorage kept from an earlier run.
