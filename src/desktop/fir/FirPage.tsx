@@ -1,9 +1,7 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
-    Accordion,
-    AccordionDetails,
-    AccordionSummary,
+    Button,
     Checkbox,
     FormControlLabel,
     MenuItem,
@@ -13,85 +11,54 @@ import {
 } from "@mui/material";
 
 import useHideoutData from "../../features/hideout/index.js";
-import useItemsData from "../../features/items/index.js";
+import useItemsData, { useHandbookData } from "../../features/items/index.js";
 import useQuestsData from "../../features/quests/index.js";
+import type { LabelEdit } from "../labels/LabelChips";
+import LabelPicker from "../labels/LabelPicker";
+import ManageLabelsDialog from "../labels/ManageLabelsDialog";
+import Section from "../shell/Section";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
+import { firViewChanged } from "../views/viewsSlice";
+import type { FirGroupBy } from "../views/types";
+import { firSections, type HandbookCategory } from "./categories";
 import { dataState, type FetchStatus } from "./data-state";
 import { builtLevel, setBuiltLevel } from "./hideout";
-import { clampOwned, firRows } from "./needs";
-import { builtSet, ownedSet, showNonFirSet } from "./firSlice";
-import type { FirItem, FirQuest, FirRow, FirStation } from "./types";
+import { firRows } from "./needs";
+import {
+    builtSet,
+    itemCategoryCreated,
+    itemCategoryDeleted,
+    itemCategoryRenamed,
+    itemCategoryToggled,
+    showNonFirSet,
+} from "./firSlice";
+import FirRowView from "./FirRowView";
+import type { FirItem, FirQuest, FirStation } from "./types";
 import "./fir.css";
 
 type View = "items" | "hideout";
 type Status = FetchStatus;
 
-function FirRowView({ row }: { row: FirRow }) {
-    const dispatch = useDispatch<DesktopDispatch>();
-    return (
-        <Accordion
-            disableGutters
-            className={row.have === row.need ? "fir-row-done" : undefined}
-            slotProps={{ transition: { unmountOnExit: true } }}
-        >
-            <AccordionSummary>
-                <div className="fir-summary">
-                    {row.iconLink ? (
-                        <img className="fir-icon" src={row.iconLink} alt="" width={32} height={32} />
-                    ) : (
-                        <span className="fir-icon" />
-                    )}
-                    <span className="fir-name">{row.name}</span>
-                    {!row.fir && <span className="fir-chip">not FIR</span>}
-                    <span className="fir-count">
-                        {row.have} / {row.need}
-                    </span>
-                </div>
-            </AccordionSummary>
-            <AccordionDetails>
-                {row.sources.map((source) => (
-                    <div key={source.id} className="fir-source">
-                        <span className="fir-source-text">
-                            {source.label}
-                            {source.conditions.length > 0 ? ` · ${source.conditions.join(" · ")}` : ""}
-                        </span>
-                        <TextField
-                            type="number"
-                            size="small"
-                            value={source.owned}
-                            onChange={(event) =>
-                                dispatch(
-                                    ownedSet({
-                                        sourceId: source.id,
-                                        count: clampOwned(event.target.value, source.need),
-                                    }),
-                                )
-                            }
-                            slotProps={{
-                                htmlInput: { "min": 0, "max": source.need, "aria-label": `Owned for ${source.label}` },
-                            }}
-                            sx={{ width: 90 }}
-                        />
-                        <span className="fir-count">/ {source.need}</span>
-                    </div>
-                ))}
-            </AccordionDetails>
-        </Accordion>
-    );
-}
+const categoryNoun = { one: "category", many: "categories" };
+const itemNoun = { one: "item", many: "items" };
 
 export default function FirPage() {
     const dispatch = useDispatch<DesktopDispatch>();
     const { data: quests, status: questsStatus } = useQuestsData() as { data: FirQuest[]; status: Status };
     const { data: stations, status: hideoutStatus } = useHideoutData() as { data: FirStation[]; status: Status };
     const { data: items, status: itemsStatus } = useItemsData() as { data: FirItem[]; status: Status };
+    // Only for grouping: if it isn't ready or fails, the rows go under "Other".
+    const { data: handbook } = useHandbookData() as { data?: HandbookCategory[] };
     const view = useSelector(selectTrackerView);
+    const firView = useSelector((root: DesktopRootState) => root.views.data.fir);
     const faction = useSelector((root: DesktopRootState) => root.tracker.data.faction);
     const fir = useSelector((root: DesktopRootState) => root.fir.data);
     const [mode, setMode] = useState<View>("items");
     const [search, setSearch] = useState("");
     const [loadedOnce, setLoadedOnce] = useState(false);
+    const [managing, setManaging] = useState(false);
+    const [editing, setEditing] = useState<LabelEdit | null>(null);
     const [alsoBuilt, setAlsoBuilt] = useState<string[]>([]);
 
     const state = dataState([questsStatus, hideoutStatus, itemsStatus], loadedOnce);
@@ -103,6 +70,55 @@ export default function FirPage() {
         [ready, quests, stations, items, view.statuses, faction, fir, search],
     );
     const stillNeeded = rows.filter((row) => row.have < row.need).length;
+
+    const sections = useMemo(
+        () =>
+            firSections(rows, {
+                groupBy: firView.groupBy,
+                items,
+                categories: handbook ?? [],
+                custom: fir.categories,
+            }),
+        [rows, firView.groupBy, items, handbook, fir.categories],
+    );
+
+    const toggleSection = (key: string) =>
+        dispatch(
+            firViewChanged({
+                collapsed: firView.collapsed.includes(key)
+                    ? firView.collapsed.filter((k) => k !== key)
+                    : [...firView.collapsed, key],
+            }),
+        );
+
+    const createCategory = useCallback(
+        (name: string) => dispatch(itemCategoryCreated({ id: crypto.randomUUID(), name })),
+        [dispatch],
+    );
+    const createCategoryFor = useCallback(
+        (targetId: string, name: string) => {
+            const id = crypto.randomUUID();
+            dispatch(itemCategoryCreated({ id, name }));
+            dispatch(itemCategoryToggled({ targetId, labelId: id }));
+        },
+        [dispatch],
+    );
+    const toggleCategoryOf = useCallback(
+        (targetId: string, labelId: string) => dispatch(itemCategoryToggled({ targetId, labelId })),
+        [dispatch],
+    );
+    const closePicker = useCallback(() => setEditing(null), []);
+    const renameCategory = useCallback(
+        (id: string, name: string) => dispatch(itemCategoryRenamed({ id, name })),
+        [dispatch],
+    );
+    const deleteCategory = useCallback(
+        (id: string) => {
+            dispatch(itemCategoryDeleted(id));
+            dispatch(firViewChanged({ collapsed: firView.collapsed.filter((k) => k !== `custom:${id}`) }));
+        },
+        [dispatch, firView.collapsed],
+    );
 
     const sortedStations = useMemo(
         () => (ready ? [...stations].sort((a, b) => a.name.localeCompare(b.name)) : []),
@@ -159,14 +175,61 @@ export default function FirPage() {
                             }
                             label="Show non-FIR items"
                         />
+                        <TextField
+                            select
+                            size="small"
+                            label="Group by"
+                            value={firView.groupBy}
+                            onChange={(event) =>
+                                dispatch(firViewChanged({ groupBy: event.target.value as FirGroupBy }))
+                            }
+                            sx={{ minWidth: 160 }}
+                        >
+                            <MenuItem value="category">Category</MenuItem>
+                            <MenuItem value="custom">My categories</MenuItem>
+                            <MenuItem value="none">None</MenuItem>
+                        </TextField>
+                        <Button size="small" onClick={() => setManaging(true)}>
+                            Manage categories
+                        </Button>
                     </div>
+                    {managing && (
+                        <ManageLabelsDialog
+                            set={fir.categories}
+                            title="Manage categories"
+                            noun={categoryNoun}
+                            targets={itemNoun}
+                            onCreate={createCategory}
+                            onRename={renameCategory}
+                            onDelete={deleteCategory}
+                            onClose={() => setManaging(false)}
+                        />
+                    )}
                     <div className="fir-hint">{stillNeeded} items still needed</div>
                     {rows.length === 0 && (
                         <div className="fir-hint">{search.trim() ? "No items match." : "Nothing left to collect."}</div>
                     )}
-                    {rows.map((row) => (
-                        <FirRowView key={row.key} row={row} />
+                    {sections.map((section) => (
+                        <Section
+                            key={section.key}
+                            title={section.title}
+                            count={`${section.stillNeeded} still needed`}
+                            collapsed={firView.collapsed.includes(section.key)}
+                            onToggle={() => toggleSection(section.key)}
+                        >
+                            {section.rows.map((row) => (
+                                <FirRowView key={`${section.key}:${row.key}`} row={row} onEdit={setEditing} />
+                            ))}
+                        </Section>
                     ))}
+                    <LabelPicker
+                        set={fir.categories}
+                        noun={categoryNoun}
+                        edit={editing}
+                        onToggle={toggleCategoryOf}
+                        onCreate={createCategoryFor}
+                        onClose={closePicker}
+                    />
                 </>
             )}
             {!hint && mode === "hideout" && (

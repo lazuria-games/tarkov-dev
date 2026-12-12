@@ -1,8 +1,7 @@
-import { type SyntheticEvent, memo, useState } from "react";
-import { Checkbox, FormControlLabel, IconButton, Popover } from "@mui/material";
+import { type SyntheticEvent, memo } from "react";
+import { IconButton } from "@mui/material";
 
 import { labelsOf } from "./labels";
-import NewLabelField from "./NewLabelField";
 import type { LabelSet } from "./types";
 
 import "./labels.css";
@@ -10,43 +9,24 @@ import "./labels.css";
 // What a label is called: "group"/"groups" or "category"/"categories".
 export type LabelNoun = { one: string; many: string };
 
+// Where the page should open its picker: under the "+" button, in screen coordinates.
+export type LabelEdit = { targetId: string; targetName: string; position: { top: number; left: number } };
+
 type Props = {
     set: LabelSet;
     targetId: string;
     targetName: string;
     noun: LabelNoun;
-    onToggle: (labelId: string) => void;
-    onCreate: (name: string) => void;
+    onEdit: (edit: LabelEdit) => void;
 };
 
-// Used inside accordion headers: React events bubble through the popover's portal, and a space
-// key up would click the header, so nothing leaves this wrapper.
+// Used inside accordion headers: nothing leaves this wrapper, or a click or a space key up
+// would open or close the header.
 const keep = (event: SyntheticEvent) => event.stopPropagation();
 
-function PopoverBody({ set, targetId, noun, onToggle, onCreate }: Omit<Props, "targetName">) {
-    return (
-        <div className="desktop-label-popover">
-            {set.labels.map((item) => (
-                <FormControlLabel
-                    key={item.id}
-                    label={item.name}
-                    control={
-                        <Checkbox
-                            size="small"
-                            checked={(set.assigned[targetId] ?? []).includes(item.id)}
-                            onChange={() => onToggle(item.id)}
-                        />
-                    }
-                />
-            ))}
-            {set.labels.length === 0 ? <span>{`No ${noun.many} yet.`}</span> : null}
-            <NewLabelField set={set} noun={noun} onCreate={onCreate} autoFocus={set.labels.length === 0} />
-        </div>
-    );
-}
-
-function LabelChips({ set, targetId, targetName, noun, onToggle, onCreate }: Props) {
-    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+// Only the chips and the "+" button. The picker belongs to the page (LabelPicker), so it stays
+// open when this row moves to another section.
+function LabelChips({ set, targetId, targetName, noun, onEdit }: Props) {
     const assigned = labelsOf(set, targetId);
 
     return (
@@ -59,14 +39,13 @@ function LabelChips({ set, targetId, targetName, noun, onToggle, onCreate }: Pro
             <IconButton
                 size="small"
                 aria-label={`Edit ${noun.many} of ${targetName}`}
-                onClick={(event) => setAnchor(event.currentTarget)}
+                onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    onEdit({ targetId, targetName, position: { top: rect.bottom, left: rect.left } });
+                }}
             >
                 +
             </IconButton>
-            <Popover open={anchor !== null} anchorEl={anchor} onClose={() => setAnchor(null)}>
-                {/* Mounted only while open (MUI), so a half-typed name is gone at the next opening. */}
-                <PopoverBody set={set} targetId={targetId} noun={noun} onToggle={onToggle} onCreate={onCreate} />
-            </Popover>
         </span>
     );
 }

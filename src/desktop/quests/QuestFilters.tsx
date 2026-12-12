@@ -4,7 +4,7 @@ import type { LabelSet } from "../labels/types";
 import type { QuestGroupBy, QuestView } from "../views/types";
 import type { QuestFilter } from "./quest-list";
 import type { MapRef } from "./quest-maps";
-import { STATE_LABELS } from "./QuestRow";
+import { STATE_LABELS } from "./quest-text";
 import type { QuestState } from "../tracker/types";
 
 const GROUP_BY: { value: QuestGroupBy; label: string }[] = [

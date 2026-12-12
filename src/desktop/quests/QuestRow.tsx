@@ -1,19 +1,13 @@
-import { type SyntheticEvent, memo, useCallback } from "react";
+import { type SyntheticEvent, memo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Accordion, AccordionDetails, AccordionSummary, Checkbox, MenuItem, TextField } from "@mui/material";
 
-import LabelChips, { type LabelNoun } from "../labels/LabelChips";
+import LabelChips, { type LabelEdit } from "../labels/LabelChips";
 import type { LabelSet } from "../labels/types";
 import type { DesktopDispatch, DesktopRootState } from "../store";
-import {
-    objectiveTicked,
-    pinOverrideSet,
-    questGroupCreated,
-    questGroupToggled,
-    questMarked,
-    questTracked,
-} from "../tracker/trackerSlice";
+import { objectiveTicked, pinOverrideSet, questMarked, questTracked } from "../tracker/trackerSlice";
 import { MANUAL_STATES, type ManualState, type PinOverride, type QuestState, type StateSource } from "../tracker/types";
+import { GROUP_NOUN, STATE_LABELS } from "./quest-text";
 
 export type PageQuest = {
     id: string;
@@ -24,15 +18,6 @@ export type PageQuest = {
     objectives: { id: string; description: string; optional: boolean; type: string; maps?: { id: string }[] }[];
 };
 
-export const STATE_LABELS: Record<QuestState, string> = {
-    locked: "Locked",
-    available: "Available",
-    accepted: "Accepted",
-    readyToTurnIn: "Ready to turn in",
-    turnedIn: "Turned in",
-    failed: "Failed",
-};
-
 const MANUAL_LABELS: Record<ManualState, string> = {
     notStarted: "Not started",
     accepted: "Accepted",
@@ -41,9 +26,6 @@ const MANUAL_LABELS: Record<ManualState, string> = {
 };
 
 const SOURCE_LABELS: Record<StateSource, string> = { log: "log", manual: "manual", inferred: "inferred" };
-
-// Module-level so the memoized LabelChips sees the same object on every render.
-const GROUP_NOUN: LabelNoun = { one: "group", many: "groups" };
 
 // Clicks and keys on controls inside an accordion header must not open or close it.
 const stop = (event: SyntheticEvent) => event.stopPropagation();
@@ -111,25 +93,13 @@ type Props = {
     pinOverride: PinOverride | undefined;
     tracked: boolean;
     groups: LabelSet;
+    onEdit: (edit: LabelEdit) => void;
 };
 
 // Takes only values that stay equal between renders, so starring one quest leaves the other rows alone.
-function QuestRow({ quest, state, source, mark, pinOverride, tracked, groups }: Props) {
+function QuestRow({ quest, state, source, mark, pinOverride, tracked, groups, onEdit }: Props) {
     const dispatch = useDispatch<DesktopDispatch>();
     const questId = quest.id;
-
-    const onToggleGroup = useCallback(
-        (labelId: string) => dispatch(questGroupToggled({ targetId: questId, labelId })),
-        [dispatch, questId],
-    );
-    const onCreateGroup = useCallback(
-        (name: string) => {
-            const id = crypto.randomUUID();
-            dispatch(questGroupCreated({ id, name }));
-            dispatch(questGroupToggled({ targetId: questId, labelId: id }));
-        },
-        [dispatch, questId],
-    );
 
     return (
         <Accordion disableGutters slotProps={{ transition: { unmountOnExit: true } }}>
@@ -161,8 +131,7 @@ function QuestRow({ quest, state, source, mark, pinOverride, tracked, groups }: 
                         targetId={questId}
                         targetName={quest.name}
                         noun={GROUP_NOUN}
-                        onToggle={onToggleGroup}
-                        onCreate={onCreateGroup}
+                        onEdit={onEdit}
                     />
                     <TextField
                         select
@@ -198,4 +167,30 @@ function QuestRow({ quest, state, source, mark, pinOverride, tracked, groups }: 
     );
 }
 
-export default memo(QuestRow);
+// The store hands out new quest objects whenever the shown pins change, so the quest is compared by
+// the fields the row reads.
+function sameQuest(a: PageQuest, b: PageQuest) {
+    return (
+        a === b ||
+        (a.id === b.id &&
+            a.name === b.name &&
+            a.trader.name === b.trader.name &&
+            a.objectives.length === b.objectives.length &&
+            a.objectives.every((o, i) => {
+                const other = b.objectives[i];
+                return o.id === other.id && o.description === other.description && o.optional === other.optional;
+            }))
+    );
+}
+
+const sameProps = (a: Props, b: Props) =>
+    a.state === b.state &&
+    a.source === b.source &&
+    a.mark === b.mark &&
+    a.pinOverride === b.pinOverride &&
+    a.tracked === b.tracked &&
+    a.groups === b.groups &&
+    a.onEdit === b.onEdit &&
+    sameQuest(a.quest, b.quest);
+
+export default memo(QuestRow, sameProps);
