@@ -1,6 +1,6 @@
 # Desktop companion, round 2: design
 
-Date: 2026-12-12 · Status: roadmap and Stage 1 approved by the player 2026-12-12 · Branch `feat/desktop-companion`
+Date: 2026-12-12 · Status: roadmap, Stage 1 and Stage 2 approved by the player 2026-12-12 · Branch `feat/desktop-companion`
 
 Builds on `2026-12-11-desktop-companion-design.md`. Its goals, non-goals and anti-goals still hold.
 
@@ -111,3 +111,81 @@ still decided by the quest's state and the pin overrides.
 - While the search has text, every section shows open; the saved open or closed state comes back after.
 - Rows mount when they come near the visible area: the full list has 742 rows when grouped by map.
 - An error in one tab doesn't take down the others, log following or saving.
+
+## Stage 2: everyday map
+
+### Goals
+
+- A panel beside the map that stays open until the player hides it.
+- The current map's active quests in one list, tracked first, each one hidden or revealed on its own.
+- Mark an objective as done from its pin.
+- Go from a quest straight to its pin, and from a pin to its quest.
+
+### Non-goals
+
+- Photos and notes in the popup (Stage 3), own pins (Stage 5).
+- Any change to the website's map. The map page gets everything below through one optional prop that only
+  the app passes.
+
+### What the data says (checked 2026-12-12)
+
+- 43 of the player's 71 active quests have a pin. On Customs, 9 of 13: the others ask for kills, hand-ins
+  or extractions. The list shows all of them.
+- 24 objectives of active quests have several pins, and 24 have pins on more than one map.
+- All 900 quest pins fall inside the drawn maps.
+
+### Approaches considered
+
+| | How | Trade-off |
+|---|---|---|
+| **A. Panel beside the map (chosen)** | Quests and layers in one panel, the map takes the rest | Nothing covers the map; it loses about 300 px while the panel is open |
+| B. Inside today's layer control | Quests as rows under "Tasks" | Closest to the request; still covers the map and gets very long |
+| C. A separate quest window | Layers left, quests right | Smallest change; both cover the map |
+
+### Panel
+
+```
+[«]  Quests on Customs (13)       [Show all] [Hide all]
+ 👁 ☆ Quest with pins                             ▾
+      ☐ An objective with a pin             📍
+      ☐ An objective without one
+ –  ☆ Quest without pins          no pins         ▸
+ ─────────────
+ Layers   (today's layer control, unchanged)
+```
+
+- « hides the panel and » brings it back. It never hides by itself. The choice and the closed sections
+  ("Quests", "Layers") are saved with the other view choices.
+- **Quests listed:** accepted or ready to turn in, with this map among their maps (variants count as one
+  map, as in the Quests tab), plus quests whose pins the player shows by hand. Tracked first, then A→Z.
+- **Opened quest:** its objectives on this map and those tied to no map, each with a checkbox, plus
+  "N more on other maps". 📍 goes to the pin.
+- **Eye:** hides or shows the quest's pins. It writes the same "Pins" choice as the Quests tab. On a quest
+  shown by hand, hiding returns it to Automatic, so it leaves the list. No pin on this map: "no pins".
+  Every pinned objective ticked: "done".
+- **Show all / Hide all** do the same for every quest in the list.
+- The search box's "Task Filter" isn't shown in the app, and what it had hidden there counts no more: the
+  eye replaces it. The ⚙ option "Don't collapse layers control" goes too.
+
+### Pin popup
+
+- A "Done" checkbox ticks the objective, the same tick as in the Quests tab. The pin goes away and
+  "Marked as done" with Undo shows for 6 seconds. All pins of an objective go together: it is one
+  objective in the game.
+- The quest's name opens the Quests tab with that quest open at the top, in a section "From the map", whatever the
+  filters are. (The website's link leads to a page the app doesn't have.)
+
+### From a quest to its pin
+
+- In the Quests tab each objective has one button per map it has pins on: "📍 Customs". Variants share
+  one button.
+- It opens that map. One pin: centered, popup open. Several: all in view.
+- The pins gone to are drawn on top with a pulsing ring, also when hidden, ticked, not accepted or on a layer that
+  is off. They go when the map is clicked, the popup is closed, or the player goes elsewhere.
+
+### Calls made by the builder (correct if wrong)
+
+- The panel starts open, 300 px wide.
+- The layers stay below the quests; the "Tasks" layers still turn all items or all objectives off.
+- Full screen shows the map alone, without the panel.
+- The progress file stays at version 4: the panel's choices are new optional fields.
