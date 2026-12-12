@@ -1,4 +1,4 @@
-import { expect, test } from "@rstest/core";
+import { describe, expect, test } from "@rstest/core";
 
 import { initialDesktopState } from "../desktop-state";
 import { statusText } from "./StatusStrip";
@@ -37,4 +37,37 @@ test("quest counts", () => {
     expect(statusText(state, name, { accepted: 1, unknownEvents: 1 })).toBe(
         "Logs: watching · Quests: 1 accepted · 1 log event for an unknown quest",
     );
+});
+
+describe("screenshots in the strip", () => {
+    const watching = { ...initialDesktopState, logStatus: { state: "watching" as const, session: "s" } };
+    const at = new Date(2026, 11, 11, 12, 41, 30).getTime();
+
+    test("the last screenshot's local time", () => {
+        const state = { ...watching, screenshotStatus: { state: "watching" as const } };
+        expect(statusText(state, name, undefined, { last: at, withoutPosition: 0 })).toBe(
+            "Logs: watching · Last screenshot 12:41",
+        );
+        expect(statusText(state, name, undefined, { last: null, withoutPosition: 0 })).toBe("Logs: watching");
+    });
+
+    test("a missing folder", () => {
+        const state = { ...watching, screenshotStatus: { state: "missing-folder" as const } };
+        expect(statusText(state, name)).toBe("Logs: watching · Screenshots: folder not found yet");
+    });
+
+    test("an error", () => {
+        const state = { ...watching, screenshotStatus: { state: "error" as const, message: "outside-roots" } };
+        expect(statusText(state, name)).toBe("Logs: watching · Screenshots: error — outside-roots");
+    });
+
+    test("screenshots without a position", () => {
+        const state = { ...watching, screenshotStatus: { state: "watching" as const } };
+        expect(statusText(state, name, undefined, { last: null, withoutPosition: 1 })).toBe(
+            "Logs: watching · 1 screenshot without a position",
+        );
+        expect(statusText(state, name, undefined, { last: at, withoutPosition: 2 })).toBe(
+            "Logs: watching · Last screenshot 12:41 · 2 screenshots without a position",
+        );
+    });
 });

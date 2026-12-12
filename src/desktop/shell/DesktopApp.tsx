@@ -10,7 +10,14 @@ import WindowFocusHandler from "../../modules/window-focus-handler.mjs";
 import { desktopReducer, initialDesktopState } from "../desktop-state";
 import { readQuestHistory } from "../game-files/log-history";
 import { LogFollower } from "../game-files/log-follower";
-import { exportProgress, listDir, readAppended, setReadRoots } from "../game-files/tauri-bridge";
+import {
+    defaultScreenshotsDir,
+    exportProgress,
+    listDir,
+    listFiles,
+    readAppended,
+    setReadRoots,
+} from "../game-files/tauri-bridge";
 import type { GameEvent, QuestEvent } from "../game-files/types";
 import { firLoaded, hideoutImported } from "../fir/firSlice";
 import {
@@ -21,6 +28,9 @@ import {
     savePersisted,
     serializePersisted,
 } from "../persistence";
+import { ScreenshotFollower } from "../position/screenshot-follower";
+import type { ScreenshotFile } from "../position/types";
+import { usePlayerPosition } from "../position/use-player-position";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
 import { factionSet, logEventsReceived, pinsComputed, progressImported, trackerLoaded } from "../tracker/trackerSlice";
@@ -40,6 +50,9 @@ type MapImage = { key: string; name: string; projection?: string };
 
 // How long to wait after the last change before writing progress.json.
 const SAVE_DELAY_MS = 500;
+
+// One constant, so renders without files don't look like a new list.
+const NO_FILES: ScreenshotFile[] = [];
 
 const isQuestEvent = (event: GameEvent): event is QuestEvent => event.type !== "raidMapLoaded";
 
@@ -92,15 +105,39 @@ export default function DesktopApp() {
         };
     }, [reduxDispatch]);
 
-    // (Re)start following the logs whenever the folder changes.
-    const logsDir = state.settings.logsDir;
+    // The game's own screenshots folder. Null until asked; `dir` is "" when it can't be told.
+    const [defaultShots, setDefaultShots] = useState<{ dir: string; error?: string } | null>(null);
     useEffect(() => {
-        if (!settingsLoaded) {
+        let cancelled = false;
+        defaultScreenshotsDir()
+            .then((dir) => !cancelled && setDefaultShots({ dir }))
+            .catch((error) => !cancelled && setDefaultShots({ dir: "", error: String(error) }));
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    // The listing keeps the folder it came from: after a folder change the old one is ignored.
+    const [listing, setListing] = useState<{ dir: string; files: ScreenshotFile[] } | null>(null);
+
+    // (Re)start following the logs and the screenshots whenever one of the folders changes.
+    const logsDir = state.settings.logsDir;
+    const screenshotsDir = state.settings.screenshotsDir ?? defaultShots?.dir ?? "";
+    const defaultShotsKnown = defaultShots !== null;
+    const defaultShotsError = defaultShots?.error;
+    useEffect(() => {
+        if (!settingsLoaded || !defaultShotsKnown) {
             return;
         }
         let cancelled = false;
         let follower: LogFollower | null = null;
-        setReadRoots([logsDir])
+        let screenshotFollower: ScreenshotFollower | null = null;
+        if (!screenshotsDir) {
+            // The logs are followed all the same.
+            dispatch({ type: "screenshotStatus", status: { state: "error", message: defaultShotsError } });
+        }
+        // Each call replaces the previous roots, so both folders go in one.
+        setReadRoots(screenshotsDir ? [logsDir, screenshotsDir] : [logsDir])
             .then(() => {
                 if (cancelled) {
                     return;
@@ -125,13 +162,23 @@ export default function DesktopApp() {
                     (status) => dispatch({ type: "logStatus", status }),
                 );
                 follower.start();
+                if (screenshotsDir) {
+                    screenshotFollower = new ScreenshotFollower(
+                        listFiles,
+                        screenshotsDir,
+                        (files) => setListing({ dir: screenshotsDir, files }),
+                        (status) => dispatch({ type: "screenshotStatus", status }),
+                    );
+                    screenshotFollower.start();
+                }
             })
             .catch((error) => dispatch({ type: "logStatus", status: { state: "error", message: String(error) } }));
         return () => {
             cancelled = true;
             follower?.stop();
+            screenshotFollower?.stop();
         };
-    }, [settingsLoaded, logsDir, reduxDispatch]);
+    }, [settingsLoaded, defaultShotsKnown, defaultShotsError, logsDir, screenshotsDir, reduxDispatch]);
 
     // The fork's quests selector reads the pinned objectives from the tracker slice.
     useEffect(() => {
@@ -172,6 +219,8 @@ export default function DesktopApp() {
     // A new raid on a known map moves the app to that map; the user may then look elsewhere.
     const raid = state.raid;
     useFollowRaid(raid);
+    const screenshotFiles = listing && listing.dir === screenshotsDir ? listing.files : NO_FILES;
+    const screenshotInfo = usePlayerPosition(raid, state.lastUnknownMap, screenshotFiles);
 
     const saveSettings = (next: DesktopSettings, faction: Faction) => {
         setSettingsOpen(false);
@@ -230,7 +279,7 @@ export default function DesktopApp() {
                         </option>
                     ))}
                 </select>
-                <StatusStrip state={state} mapName={mapName} quests={questCounts} />
+                <StatusStrip state={state} mapName={mapName} quests={questCounts} screenshots={screenshotInfo} />
                 <button type="button" className="desktop-settings-button" onClick={() => setSettingsOpen(true)}>
                     ⚙ Settings
                 </button>
@@ -267,6 +316,7 @@ export default function DesktopApp() {
                 <SettingsDialog
                     open
                     settings={state.settings}
+                    defaultScreenshotsDir={defaultShots?.dir ?? ""}
                     faction={trackerData.faction}
                     current={{ tracker: trackerData, fir: firData }}
                     canSave={canSave}
