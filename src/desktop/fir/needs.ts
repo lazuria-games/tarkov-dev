@@ -153,6 +153,7 @@ export function firRows(
             need: group.sources.reduce((sum, s) => sum + s.need, 0),
             have: group.sources.reduce((sum, s) => sum + s.owned, 0),
             sources: group.sources,
+            itemIds: group.itemIds,
         });
     }
     const open = (r: FirRow) => (r.have < r.need ? 0 : 1);

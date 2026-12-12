@@ -39,7 +39,13 @@ export type FirQuest = {
     }[];
 };
 
-export type FirItem = { id: string; name: string; shortName: string; iconLink?: string | null };
+export type FirItem = {
+    id: string;
+    name: string;
+    shortName: string;
+    iconLink?: string | null;
+    handbookCategories?: { id: string }[]; // most specific first
+};
 
 export type FirSource = {
     id: string; // objective id or hideout requirement id: the owned-count key
@@ -59,4 +65,5 @@ export type FirRow = {
     need: number;
     have: number;
     sources: FirSource[];
+    itemIds: string[]; // the items the row accepts: one for an "item" row
 };

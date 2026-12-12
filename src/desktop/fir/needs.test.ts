@@ -192,6 +192,11 @@ test("falls back to the id for an unknown item", () => {
     expect(bolts?.iconLink).toBeNull();
 });
 
+test("a row lists the items it accepts", () => {
+    expect(row(fir(), "item:bolts")?.itemIds).toEqual(["bolts"]);
+    expect(row(fir(), "anyOf:o4")?.itemIds).toEqual(["fan", "bolts", "gpu", "tape"]);
+});
+
 test("clampOwned", () => {
     expect(clampOwned("4", 3)).toBe(3);
     expect(clampOwned(-2, 3)).toBe(0);
