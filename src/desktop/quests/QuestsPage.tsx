@@ -1,87 +1,68 @@
-import { type MouseEvent, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Accordion, AccordionDetails, AccordionSummary, Checkbox, MenuItem, TextField } from "@mui/material";
 
+import useMapsData from "../../features/maps/index.js";
 import useQuestsData from "../../features/quests/index.js";
+import type { LabelNoun } from "../labels/LabelChips";
+import ManageLabelsDialog from "../labels/ManageLabelsDialog";
+import Section from "../shell/Section";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
-import { objectiveTicked, pinOverrideSet, questMarked } from "../tracker/trackerSlice";
-import { MANUAL_STATES, type ManualState, type PinOverride, type QuestState, type StateSource } from "../tracker/types";
-import { type QuestFilter, questGroups } from "./quest-list";
+import { questGroupCreated, questGroupDeleted, questGroupRenamed } from "../tracker/trackerSlice";
+import { questViewChanged } from "../views/viewsSlice";
+import { questFilterOptions, questSections, validQuestView } from "./quest-list";
+import { mapIndex } from "./quest-maps";
+import QuestFilters from "./QuestFilters";
+import QuestRow, { type PageQuest } from "./QuestRow";
 import "./quests.css";
 
-type PageQuest = {
-    id: string;
-    name: string;
-    factionName: string;
-    trader: { name?: string };
-    objectives: { id: string; description: string; optional: boolean }[];
-};
-
-const STATE_LABELS: Record<QuestState, string> = {
-    locked: "Locked",
-    available: "Available",
-    accepted: "Accepted",
-    readyToTurnIn: "Ready to turn in",
-    turnedIn: "Turned in",
-    failed: "Failed",
-};
-
-const MANUAL_LABELS: Record<ManualState, string> = {
-    notStarted: "Not started",
-    accepted: "Accepted",
-    turnedIn: "Turned in",
-    failed: "Failed",
-};
-
-const SOURCE_LABELS: Record<StateSource, string> = { log: "log", manual: "manual", inferred: "inferred" };
-
-const FILTERS: { value: QuestFilter; label: string }[] = [
-    { value: "active", label: "Active" },
-    { value: "all", label: "All" },
-    ...(Object.keys(STATE_LABELS) as QuestState[]).map((state) => ({ value: state, label: STATE_LABELS[state] })),
-];
-
-// Clicks on controls inside an accordion header must not open or close it.
-const keepClosed = (event: MouseEvent) => event.stopPropagation();
-
-function PinSelect({ id, value }: { id: string; value: PinOverride | undefined }) {
-    const dispatch = useDispatch<DesktopDispatch>();
-    return (
-        <TextField
-            select
-            size="small"
-            label="Pins"
-            value={value ?? "auto"}
-            onClick={keepClosed}
-            onChange={(event) =>
-                dispatch(
-                    pinOverrideSet({
-                        id,
-                        value: event.target.value === "auto" ? null : (event.target.value as PinOverride),
-                    }),
-                )
-            }
-            sx={{ minWidth: 120 }}
-        >
-            <MenuItem value="auto">Automatic</MenuItem>
-            <MenuItem value="shown">Show</MenuItem>
-            <MenuItem value="hidden">Hide</MenuItem>
-        </TextField>
-    );
-}
+const GROUP_NOUN: LabelNoun = { one: "group", many: "groups" };
+const QUEST_NOUN: LabelNoun = { one: "quest", many: "quests" };
 
 export default function QuestsPage() {
     const dispatch = useDispatch<DesktopDispatch>();
     const { data: quests } = useQuestsData() as { data: PageQuest[] };
-    const view = useSelector(selectTrackerView);
+    const { data: maps } = useMapsData() as { data: { id: string; name: string; normalizedName: string }[] };
+    const trackerView = useSelector(selectTrackerView);
     const data = useSelector((root: DesktopRootState) => root.tracker.data);
-    const [filter, setFilter] = useState<QuestFilter>("active");
+    const savedView = useSelector((root: DesktopRootState) => root.views.data.quests);
     const [search, setSearch] = useState("");
+    const [managing, setManaging] = useState(false);
 
-    const byId = new Map(quests.map((quest) => [quest.id, quest]));
-    const groups = questGroups(quests, view.statuses, { filter, search, faction: data.faction });
-    const ticked = new Set(data.ticked);
+    const mapLookup = useMemo(() => mapIndex(maps ?? []), [maps]);
+    const options = useMemo(
+        () => questFilterOptions(quests, data.faction, mapLookup),
+        [quests, data.faction, mapLookup],
+    );
+    // A filter on something that is gone counts as "All"; the saved choice stays as it was.
+    const view = useMemo(() => validQuestView(savedView, options, data.groups), [savedView, options, data.groups]);
+    const sections = useMemo(
+        () =>
+            questSections(quests, {
+                statuses: trackerView.statuses,
+                faction: data.faction,
+                view,
+                search,
+                tracked: data.tracked,
+                groups: data.groups,
+                maps: mapLookup,
+            }),
+        [quests, trackerView.statuses, data.faction, view, search, data.tracked, data.groups, mapLookup],
+    );
+    const byId = useMemo(() => new Map(quests.map((quest) => [quest.id, quest])), [quests]);
+    const tracked = useMemo(() => new Set(data.tracked), [data.tracked]);
+    const collapsed = useMemo(() => new Set(savedView.collapsed), [savedView.collapsed]);
+
+    const onView = useCallback(
+        (change: Parameters<typeof questViewChanged>[0]) => dispatch(questViewChanged(change)),
+        [dispatch],
+    );
+    const toggleSection = (key: string) =>
+        onView({
+            collapsed: collapsed.has(key)
+                ? savedView.collapsed.filter((k) => k !== key)
+                : [...savedView.collapsed, key],
+        });
     const noHistory = data.events.length === 0 && Object.keys(data.marks).length === 0 && data.imported === null;
 
     return (
@@ -91,105 +72,59 @@ export default function QuestsPage() {
                     No quest history yet. Play with the app open, or import Quest Viewer progress in Settings.
                 </div>
             )}
-            <div className="desktop-quests-filters">
-                <TextField
-                    select
-                    size="small"
-                    label="State"
-                    value={filter}
-                    onChange={(event) => setFilter(event.target.value as QuestFilter)}
-                    sx={{ minWidth: 170 }}
+            <QuestFilters
+                view={view}
+                maps={options.maps}
+                traders={options.traders}
+                groups={data.groups}
+                search={search}
+                onView={onView}
+                onSearch={setSearch}
+                onManage={() => setManaging(true)}
+            />
+            {sections.length === 0 && <div className="desktop-quests-hint">No quests match.</div>}
+            {sections.map((section) => (
+                <Section
+                    key={section.key}
+                    title={section.title}
+                    count={String(section.questIds.length)}
+                    collapsed={collapsed.has(section.key)}
+                    onToggle={() => toggleSection(section.key)}
                 >
-                    {FILTERS.map((option) => (
-                        <MenuItem key={option.value} value={option.value}>
-                            {option.label}
-                        </MenuItem>
-                    ))}
-                </TextField>
-                <TextField
-                    size="small"
-                    label="Search"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                />
-            </div>
-            {groups.length === 0 && <div className="desktop-quests-hint">No quests match.</div>}
-            {groups.map((group) => (
-                <section key={group.trader}>
-                    <div className="desktop-quests-trader">{group.trader}</div>
-                    {group.quests.map((questId) => {
+                    {section.questIds.map((questId) => {
                         const quest = byId.get(questId) as PageQuest;
-                        const status = view.statuses.get(questId);
-                        const mark = data.marks[questId]?.state;
+                        const status = trackerView.statuses.get(questId);
                         return (
-                            <Accordion key={questId} disableGutters slotProps={{ transition: { unmountOnExit: true } }}>
-                                <AccordionSummary>
-                                    <div className="desktop-quest-summary">
-                                        <span className="desktop-quest-name">{quest.name}</span>
-                                        {status && (
-                                            <span className={`desktop-quest-badge desktop-quest-badge-${status.state}`}>
-                                                {STATE_LABELS[status.state]} · {SOURCE_LABELS[status.source]}
-                                            </span>
-                                        )}
-                                        <TextField
-                                            select
-                                            size="small"
-                                            label="State"
-                                            value={mark ?? "auto"}
-                                            onClick={keepClosed}
-                                            onChange={(event) =>
-                                                dispatch(
-                                                    questMarked({
-                                                        questId,
-                                                        state:
-                                                            event.target.value === "auto"
-                                                                ? null
-                                                                : (event.target.value as ManualState),
-                                                        at: Date.now(),
-                                                    }),
-                                                )
-                                            }
-                                            sx={{ minWidth: 140 }}
-                                        >
-                                            <MenuItem value="auto">Automatic</MenuItem>
-                                            {MANUAL_STATES.map((state) => (
-                                                <MenuItem key={state} value={state}>
-                                                    {MANUAL_LABELS[state]}
-                                                </MenuItem>
-                                            ))}
-                                        </TextField>
-                                        <PinSelect id={questId} value={data.pinOverrides[questId]} />
-                                    </div>
-                                </AccordionSummary>
-                                <AccordionDetails>
-                                    {quest.objectives.map((objective) => (
-                                        <div key={objective.id} className="desktop-objective">
-                                            <Checkbox
-                                                size="small"
-                                                checked={ticked.has(objective.id)}
-                                                onChange={(event) =>
-                                                    dispatch(
-                                                        objectiveTicked({
-                                                            objectiveId: objective.id,
-                                                            ticked: event.target.checked,
-                                                        }),
-                                                    )
-                                                }
-                                                slotProps={{ input: { "aria-label": objective.description } }}
-                                            />
-                                            <span className="desktop-objective-text">
-                                                {objective.description}
-                                                {objective.optional ? " (optional)" : ""}
-                                            </span>
-                                            <PinSelect id={objective.id} value={data.pinOverrides[objective.id]} />
-                                        </div>
-                                    ))}
-                                </AccordionDetails>
-                            </Accordion>
+                            <QuestRow
+                                key={`${section.key}:${questId}`}
+                                quest={quest}
+                                state={status?.state}
+                                source={status?.source}
+                                mark={data.marks[questId]?.state}
+                                pinOverride={data.pinOverrides[questId]}
+                                tracked={tracked.has(questId)}
+                                groups={data.groups}
+                            />
                         );
                     })}
-                </section>
+                </Section>
             ))}
+            {managing && (
+                <ManageLabelsDialog
+                    set={data.groups}
+                    title="Manage groups"
+                    noun={GROUP_NOUN}
+                    targets={QUEST_NOUN}
+                    onCreate={(name) => dispatch(questGroupCreated({ id: crypto.randomUUID(), name }))}
+                    onRename={(id, name) => dispatch(questGroupRenamed({ id, name }))}
+                    onDelete={(id) => {
+                        dispatch(questGroupDeleted(id));
+                        // Its section key would otherwise stay in the saved view for good.
+                        onView({ collapsed: savedView.collapsed.filter((key) => key !== `group:${id}`) });
+                    }}
+                    onClose={() => setManaging(false)}
+                />
+            )}
         </div>
     );
 }
