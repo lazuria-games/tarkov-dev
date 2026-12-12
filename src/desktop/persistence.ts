@@ -1,37 +1,76 @@
 import { loadState, saveState } from "./game-files/tauri-bridge";
+import { sanitizeFirData } from "./fir/sanitize";
+import { emptyFirData, type FirData } from "./fir/types";
+import { isPlainObject } from "./tracker/import";
 import { sanitizeTrackerData } from "./tracker/sanitize";
 import { emptyTrackerData, type TrackerData } from "./tracker/types";
 
 export type DesktopSettings = { logsDir: string };
 
-export type PersistedFile = { settings: DesktopSettings; tracker: TrackerData };
+export type PersistedFile = { settings: DesktopSettings; tracker: TrackerData; fir: FirData };
 
 export const DEFAULT_LOGS_DIR = "C:\\Battlestate Games\\Escape from Tarkov\\Logs";
 
-const FILE_VERSION = 2;
+const FILE_VERSION = 3;
 
 // Reads the state file's text; anything missing or malformed falls back to the defaults.
-// A version 1 file (Stage 1) has settings only.
+// A version 1 file (Stage 1) has settings only; a version 2 file has no fir part.
 export function parsePersisted(text: string | null): PersistedFile {
-    const defaults: PersistedFile = { settings: { logsDir: DEFAULT_LOGS_DIR }, tracker: emptyTrackerData };
+    const defaults: PersistedFile = {
+        settings: { logsDir: DEFAULT_LOGS_DIR },
+        tracker: emptyTrackerData,
+        fir: emptyFirData,
+    };
     if (!text) {
         return defaults;
     }
-    let raw: { settings?: { logsDir?: unknown }; tracker?: unknown } | null;
+    let raw: { settings?: { logsDir?: unknown }; tracker?: unknown; fir?: unknown } | null;
     try {
         raw = JSON.parse(text);
     } catch {
         return defaults;
     }
     const logsDir = raw?.settings?.logsDir;
+    const tracker = sanitizeTrackerData(raw?.tracker);
+    // A file from before version 3 keeps the owned counts the player imported from Quest Viewer.
+    const fir =
+        raw?.fir === undefined ? { ...emptyFirData, owned: { ...tracker.imported?.owned } } : sanitizeFirData(raw.fir);
     return {
         settings: typeof logsDir === "string" && logsDir.trim() !== "" ? { logsDir } : defaults.settings,
-        tracker: sanitizeTrackerData(raw?.tracker),
+        tracker,
+        fir,
     };
 }
 
 export function serializePersisted(file: PersistedFile): string {
-    return JSON.stringify({ version: FILE_VERSION, settings: file.settings, tracker: file.tracker }, null, 1);
+    return JSON.stringify(
+        { version: FILE_VERSION, settings: file.settings, tracker: file.tracker, fir: file.fir },
+        null,
+        1,
+    );
+}
+
+// "tarkov-companion-progress-YYYY-MM-DD.json", in local time.
+export function exportFileName(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `tarkov-companion-progress-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
+}
+
+// Reads a progress file the player picked. Throws an Error whose message can be shown to the player.
+export function parseProgressFile(text: string): PersistedFile {
+    let data: unknown;
+    try {
+        data = JSON.parse(text);
+    } catch {
+        throw new Error("Not a JSON file.");
+    }
+    if (!isPlainObject(data) || typeof data.version !== "number" || !isPlainObject(data.settings)) {
+        throw new Error("Not a progress file from this app.");
+    }
+    if (data.version > FILE_VERSION) {
+        throw new Error(`Made by a newer version of the app (file version ${data.version}).`);
+    }
+    return parsePersisted(text);
 }
 
 export async function loadPersisted(): Promise<PersistedFile> {

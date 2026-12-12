@@ -11,6 +11,7 @@ import { seasonReducer } from "../features/season/index.js";
 import { statusReducer } from "../features/status/index.mjs";
 import socketsReducer from "#src/features/sockets/socketsSlice";
 import settingsReducer from "#src/features/settings/settingsSlice";
+import { firReducer } from "./fir/firSlice";
 import { trackerReducer } from "./tracker/trackerSlice";
 
 // The website's store (src/store.ts) plus the quest tracker. store.test.ts fails when the
@@ -29,6 +30,7 @@ const desktopStore = configureStore({
         status: statusReducer,
         season: seasonReducer,
         tracker: trackerReducer,
+        fir: firReducer,
     },
     middleware: (getDefaultMiddleware) =>
         getDefaultMiddleware({
