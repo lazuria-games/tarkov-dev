@@ -1,5 +1,6 @@
 import { Button, Checkbox, FormControlLabel, MenuItem, TextField } from "@mui/material";
 
+import { sortedLabels } from "../labels/labels";
 import type { LabelSet } from "../labels/types";
 import type { QuestGroupBy, QuestView } from "../views/types";
 import type { QuestFilter } from "./quest-list";
@@ -103,7 +104,7 @@ export default function QuestFilters({ view, maps, traders, groups, search, onVi
             >
                 <MenuItem value="all">All</MenuItem>
                 <MenuItem value="none">No group</MenuItem>
-                {groups.labels.map((label) => (
+                {sortedLabels(groups.labels).map((label) => (
                     <MenuItem key={label.id} value={label.id}>
                         {label.name}
                     </MenuItem>
@@ -130,7 +131,7 @@ export default function QuestFilters({ view, maps, traders, groups, search, onVi
                 }
             />
             <TextField size="small" label="Search" value={search} onChange={(event) => onSearch(event.target.value)} />
-            <Button variant="outlined" onClick={onManage}>
+            <Button variant="outlined" color="inherit" onClick={onManage}>
                 Manage groups
             </Button>
         </div>

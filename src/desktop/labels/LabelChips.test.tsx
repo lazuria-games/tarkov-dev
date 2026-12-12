@@ -2,22 +2,21 @@ import { afterEach, expect, rs, test } from "@rstest/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import LabelChips from "./LabelChips";
-import type { LabelSet } from "./types";
+import type { Label } from "./types";
 
 afterEach(cleanup);
 
-const set: LabelSet = {
-    labels: [
-        { id: "g1", name: "Kappa" },
-        { id: "g2", name: "Raid night" },
-    ],
-    assigned: { q1: ["g2"] },
-};
+const labels: Label[] = [
+    { id: "g1", name: "Kappa" },
+    { id: "g2", name: "Raid night" },
+];
 const noun = { one: "group", many: "groups" };
 
 function renderChips(wrap?: (node: React.ReactNode) => React.ReactNode) {
     const onEdit = rs.fn();
-    const chips = <LabelChips set={set} targetId="q1" targetName="Debut" noun={noun} onEdit={onEdit} />;
+    const chips = (
+        <LabelChips labels={labels} labelIds={["g2"]} targetId="q1" targetName="Debut" noun={noun} onEdit={onEdit} />
+    );
     render(wrap ? wrap(chips) : chips);
     return { onEdit };
 }
@@ -50,4 +49,9 @@ test("keeps clicks and keys to itself", () => {
     fireEvent.keyUp(plus(), { key: " " });
     expect(outerClick).not.toHaveBeenCalled();
     expect(outerKey).not.toHaveBeenCalled();
+});
+
+test("the + button has the page's text colour", () => {
+    renderChips();
+    expect(plus().className).toContain("MuiIconButton-colorInherit");
 });

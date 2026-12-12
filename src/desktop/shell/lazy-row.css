@@ -1,0 +1,6 @@
+/* About the height of a closed row, so the scrollbar hardly moves when the real row takes its place. */
+.desktop-lazy-row {
+    height: 65px;
+    background-color: var(--color-gunmetal-dark);
+    border-bottom: 1px solid #333;
+}

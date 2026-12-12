@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
 
 import type { LabelNoun } from "./LabelChips";
-import { labelNameError } from "./labels";
+import { labelNameError, sortedLabels } from "./labels";
 import NewLabelField from "./NewLabelField";
 import type { Label, LabelSet } from "./types";
 
@@ -87,7 +87,7 @@ export default function ManageLabelsDialog({
             <DialogTitle>{title}</DialogTitle>
             <DialogContent>
                 {set.labels.length === 0 ? <Typography>{`No ${noun.many} yet.`}</Typography> : null}
-                {set.labels.map((label) => (
+                {sortedLabels(set.labels).map((label) => (
                     <div key={label.id} className="desktop-label-row">
                         <RenameField label={label} set={set} onRename={onRename} />
                         <Button
@@ -109,7 +109,9 @@ export default function ManageLabelsDialog({
                                 >
                                     {`Delete ${noun.one}`}
                                 </Button>
-                                <Button onClick={() => setConfirming(null)}>Keep</Button>
+                                <Button color="inherit" onClick={() => setConfirming(null)}>
+                                    Keep
+                                </Button>
                             </div>
                         ) : null}
                     </div>
@@ -117,7 +119,9 @@ export default function ManageLabelsDialog({
                 <NewLabelField set={set} noun={noun} onCreate={onCreate} />
             </DialogContent>
             <DialogActions>
-                <Button onClick={onClose}>Close</Button>
+                <Button color="inherit" onClick={onClose}>
+                    Close
+                </Button>
             </DialogActions>
         </Dialog>
     );

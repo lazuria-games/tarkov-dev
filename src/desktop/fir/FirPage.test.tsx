@@ -2,25 +2,48 @@ import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
+import { mockAllIsIntersecting } from "react-intersection-observer/test-utils";
 
+import * as actualChips from "../labels/LabelChips" with { rstest: "importActual" };
 import * as actualItems from "../../features/items/index.js" with { rstest: "importActual" };
 import { trackerReducer } from "../tracker/trackerSlice";
 import { firViewChanged, viewsReducer } from "../views/viewsSlice";
 import { firReducer, itemCategoryCreated, itemCategoryToggled, ownedSet } from "./firSlice";
 import FirPage from "./FirPage";
 
-const handbook = { current: [] as unknown[], status: "succeeded" };
+const hooks = { status: "succeeded", loaded: true, categories: [] as unknown[] };
+const renders: string[] = [];
+let lazyObserver: typeof IntersectionObserver;
 
 rs.mock("../../features/quests/index.js", () => ({
-    default: () => ({ data: TASKS, status: "succeeded" }),
+    default: () => ({ data: hooks.loaded ? TASKS : [], status: hooks.status }),
 }));
 rs.mock("../../features/hideout/index.js", () => ({
-    default: () => ({ data: [], status: "succeeded" }),
+    default: () => ({ data: hooks.loaded ? STATIONS : [], status: hooks.status }),
 }));
 rs.mock("../../features/items/index.js", () => ({
     ...actualItems,
-    default: () => ({ data: ITEMS, status: "succeeded" }),
-    useHandbookData: () => ({ data: handbook.current, status: handbook.status }),
+    default: () => ({ data: hooks.loaded ? ITEMS : [], status: hooks.status }),
+    // The whole handbook, as in the items slice: the flea market categories are one part of it.
+    useHandbookData: () => ({
+        data: {
+            fleaMarket: {},
+            armorMaterials: [],
+            itemCategories: [],
+            handbookCategories: hooks.categories,
+            playerLevels: [],
+            skills: [],
+        },
+        status: hooks.status,
+    }),
+}));
+// Counts the renders of each row: the chips are rendered by their row and by nothing else.
+rs.mock("../labels/LabelChips", () => ({
+    ...actualChips,
+    default: (props: { targetName: string }) => {
+        renders.push(props.targetName);
+        return <actualChips.default {...(props as React.ComponentProps<typeof actualChips.default>)} />;
+    },
 }));
 
 const ITEMS = [
@@ -39,6 +62,7 @@ const give = (id: string, itemId: string) => ({
     items: [{ id: itemId }],
     optional: false,
 });
+const STATIONS = [{ id: "s1", name: "Lavatory", levels: [] }];
 const TASKS = [
     {
         id: "q1",
@@ -79,8 +103,11 @@ const sectionOf = (title: string) => {
 };
 
 beforeEach(() => {
-    handbook.current = HANDBOOK;
-    handbook.status = "succeeded";
+    Object.assign(hooks, { status: "succeeded", loaded: true, categories: HANDBOOK });
+    renders.length = 0;
+    // Rows mount at once, as where there is no IntersectionObserver; the lazy test puts the fake one back.
+    lazyObserver = window.IntersectionObserver;
+    Object.assign(window, { IntersectionObserver: undefined });
 });
 afterEach(cleanup);
 
@@ -152,8 +179,7 @@ test("closing a section is saved, and deleting its category forgets that", () =>
 });
 
 test("without handbook data the rows go under Other", () => {
-    handbook.current = [];
-    handbook.status = "failed";
+    hooks.categories = [];
     renderPage();
     expect(screen.getByRole("button", { name: "Other 2 still needed" })).toBeTruthy();
     expect(screen.getByText("2 items still needed")).toBeTruthy();
@@ -187,4 +213,66 @@ test("the picker stays open when the only row of its section moves away", () => 
     expect(store.getState().fir.data.categories.assigned.gpu).toEqual(["c1"]);
     fireEvent.click(screen.getByRole("checkbox", { name: "Keep" }));
     expect(store.getState().fir.data.categories.assigned.gpu).toEqual(["c1", "c2"]);
+});
+
+for (const status of ["failed", "loading"]) {
+    test(`a refresh that is ${status} keeps showing the items`, () => {
+        hooks.status = status;
+        renderPage();
+        expect(sectionOf("Electronics").getByText("GPU")).toBeTruthy();
+        expect(screen.queryByText("Could not load item or hideout data.")).toBeNull();
+        expect(screen.queryByText("Loading item and hideout data…")).toBeNull();
+    });
+}
+
+test("without data it says whether it is loading or failed", () => {
+    Object.assign(hooks, { loaded: false, status: "loading" });
+    renderPage();
+    expect(screen.getByText("Loading item and hideout data…")).toBeTruthy();
+    cleanup();
+    hooks.status = "failed";
+    renderPage();
+    expect(screen.getByText("Could not load item or hideout data.")).toBeTruthy();
+});
+
+test("ticking a category renders only its own row again", () => {
+    const store = renderPage();
+    act(() => {
+        store.dispatch(itemCategoryCreated({ id: "c1", name: "Sell" }));
+    });
+    renders.length = 0;
+    act(() => {
+        store.dispatch(itemCategoryToggled({ targetId: "gpu", labelId: "c1" }));
+    });
+    expect(renders).toEqual(["GPU"]);
+    expect(sectionOf("Electronics").getByText("Sell")).toBeTruthy();
+});
+
+test("while searching every section shows open, and the saved choice stays", () => {
+    const store = renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Electronics 1 still needed" }));
+    expect(screen.queryByText("GPU")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "gpu" } });
+    expect(screen.getByText("GPU")).toBeTruthy();
+    const header = screen.getByRole("button", { name: "Electronics 1 still needed" });
+    expect(header.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(header);
+    expect(screen.getByText("GPU")).toBeTruthy();
+    expect(store.getState().views.data.fir.collapsed).toEqual(["category:cat-elec"]);
+});
+
+test("a row mounts only when it comes near the visible area", () => {
+    Object.assign(window, { IntersectionObserver: lazyObserver });
+    renderPage();
+    expect(screen.queryByText("GPU")).toBeNull();
+    expect(screen.getByRole("button", { name: "Electronics 1 still needed" })).toBeTruthy();
+    const options = rs.mocked(window.IntersectionObserver).mock.calls[0][1] as IntersectionObserverInit;
+    expect(options.root).toBe(document.querySelector(".desktop-fir"));
+    mockAllIsIntersecting(true);
+    expect(screen.getByText("GPU")).toBeTruthy();
+});
+
+test("Manage categories has the page's text colour", () => {
+    renderPage();
+    expect(screen.getByRole("button", { name: "Manage categories" }).className).toContain("MuiButton-colorInherit");
 });

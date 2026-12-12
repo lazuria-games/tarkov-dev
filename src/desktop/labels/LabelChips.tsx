@@ -2,7 +2,7 @@ import { type SyntheticEvent, memo } from "react";
 import { IconButton } from "@mui/material";
 
 import { labelsOf } from "./labels";
-import type { LabelSet } from "./types";
+import type { Label } from "./types";
 
 import "./labels.css";
 
@@ -13,7 +13,9 @@ export type LabelNoun = { one: string; many: string };
 export type LabelEdit = { targetId: string; targetName: string; position: { top: number; left: number } };
 
 type Props = {
-    set: LabelSet;
+    // Only this target's ids, not the whole set: a change to another target then leaves this one alone.
+    labels: Label[];
+    labelIds: string[] | undefined;
     targetId: string;
     targetName: string;
     noun: LabelNoun;
@@ -26,8 +28,8 @@ const keep = (event: SyntheticEvent) => event.stopPropagation();
 
 // Only the chips and the "+" button. The picker belongs to the page (LabelPicker), so it stays
 // open when this row moves to another section.
-function LabelChips({ set, targetId, targetName, noun, onEdit }: Props) {
-    const assigned = labelsOf(set, targetId);
+function LabelChips({ labels, labelIds, targetId, targetName, noun, onEdit }: Props) {
+    const assigned = labelsOf(labels, labelIds);
 
     return (
         <span className="desktop-label-chips" onClick={keep} onKeyDown={keep} onKeyUp={keep}>
@@ -38,6 +40,7 @@ function LabelChips({ set, targetId, targetName, noun, onEdit }: Props) {
             ))}
             <IconButton
                 size="small"
+                color="inherit"
                 aria-label={`Edit ${noun.many} of ${targetName}`}
                 onClick={(event) => {
                     const rect = event.currentTarget.getBoundingClientRect();

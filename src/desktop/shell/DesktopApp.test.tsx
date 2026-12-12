@@ -19,6 +19,7 @@ import * as actualTraders from "../../features/traders/index.js" with { rstest: 
 const tauri = rs.hoisted(() => ({
     invoke: undefined as unknown as (command: string, args?: Record<string, unknown>) => Promise<unknown>,
 }));
+const pages = rs.hoisted(() => ({ firError: null as Error | null }));
 rs.mock("@tauri-apps/api/core", () => ({
     invoke: (command: string, args?: Record<string, unknown>) => tauri.invoke(command, args),
 }));
@@ -28,8 +29,13 @@ rs.mock("@tauri-apps/api/path", () => ({
 }));
 // Pages and data hooks are not under test.
 rs.mock("../../pages/map/index.jsx", () => ({ default: () => null }));
-rs.mock("../quests/QuestsPage", () => ({ default: () => null }));
-rs.mock("../fir/FirPage", () => ({ default: () => null }));
+rs.mock("../quests/QuestsPage", () => ({ default: () => <p>Quests page</p> }));
+rs.mock("../fir/FirPage", () => ({
+    default: () => {
+        if (pages.firError) throw pages.firError;
+        return <p>FIR page</p>;
+    },
+}));
 rs.mock("../../features/quests/index.js", () => ({ ...actualQuests, default: () => ({}) }));
 rs.mock("../../features/traders/index.js", () => ({ ...actualTraders, default: () => ({}) }));
 
@@ -88,7 +94,10 @@ beforeEach(() => {
     };
 });
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    pages.firError = null;
+});
 
 async function renderApp() {
     render(
@@ -101,6 +110,9 @@ async function renderApp() {
     // The tracker part of the file is read together with the views.
     await waitFor(() => expect(desktopStore.getState().tracker.data.tracked).toEqual(["q1"]));
 }
+
+// Waits inside act: the app's own timers and fades update it meanwhile.
+const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
 const lastSaved = () => JSON.parse(saved[saved.length - 1]);
 
@@ -143,7 +155,7 @@ test("nothing is saved before the progress file was read", async () => {
             </MemoryRouter>
         </Provider>,
     );
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await pause(800);
     expect(saved).toEqual([]);
     release(serializePersisted(stored));
     await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 3000 });
@@ -208,12 +220,12 @@ for (const [name, content, message] of unreadable) {
         );
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toBe(message);
-        await new Promise((resolve) => setTimeout(resolve, 900));
+        await pause(900);
         expect(saved).toEqual([]);
         act(() => {
             desktopStore.dispatch(questViewChanged({ groupBy: "trader" }));
         });
-        await new Promise((resolve) => setTimeout(resolve, 900));
+        await pause(900);
         expect(saved).toEqual([]);
         // Later log status updates don't replace the message.
         expect(screen.getByRole("alert").textContent).toBe(message);
@@ -241,7 +253,7 @@ test("replacing progress while saving is off says it is not saved", async () => 
     );
     fireEvent.click(screen.getByRole("button", { name: "Replace" }));
     expect((await screen.findByText(/^Replaced, but not saved/)).textContent).toContain("not saved");
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await pause(900);
     expect(saved).toEqual([]);
 });
 
@@ -257,4 +269,61 @@ test("a failed save shows in the banner and goes away when a later save works", 
         desktopStore.dispatch(questViewChanged({ groupBy: "trader" }));
     });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull(), { timeout: 3000 });
+});
+
+test("an error in one tab leaves the bar and the other tabs working", async () => {
+    // React reports the caught error on the console.
+    const log = rs.spyOn(console, "error").mockImplementation(() => {});
+    try {
+        await renderApp();
+        pages.firError = new Error("boom");
+        fireEvent.click(screen.getByRole("button", { name: "FIR items" }));
+        expect(
+            await screen.findByText("This tab stopped working: boom. Open another tab, or restart the app."),
+        ).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Quests" }));
+        expect(await screen.findByText("Quests page")).toBeTruthy();
+        expect(screen.queryByText(/This tab stopped working/)).toBeNull();
+
+        pages.firError = null;
+        fireEvent.click(screen.getByRole("button", { name: "FIR items" }));
+        expect(await screen.findByText("FIR page")).toBeTruthy();
+    } finally {
+        log.mockRestore();
+    }
+});
+
+test("progress is still saved after a tab stopped working", async () => {
+    const log = rs.spyOn(console, "error").mockImplementation(() => {});
+    try {
+        await renderApp();
+        pages.firError = new Error("boom");
+        fireEvent.click(screen.getByRole("button", { name: "FIR items" }));
+        await screen.findByText(/This tab stopped working/);
+        act(() => {
+            desktopStore.dispatch(questViewChanged({ trader: "t-after" }));
+        });
+        await waitFor(() => expect(lastSaved().views.quests.trader).toBe("t-after"), { timeout: 3000 });
+    } finally {
+        log.mockRestore();
+    }
+});
+
+// The map page takes the height of the first .navigation element off the window's height.
+test("the banner is part of the bar the map page measures", async () => {
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) => (command === "load_state" ? Promise.resolve("garbage") : original(command, args));
+    render(
+        <Provider store={desktopStore}>
+            <MemoryRouter initialEntries={["/map/customs"]}>
+                <DesktopApp />
+            </MemoryRouter>
+        </Provider>,
+    );
+    const banner = await screen.findByRole("alert");
+    const bar = document.querySelector(".navigation");
+    expect(bar?.contains(banner)).toBe(true);
+    expect(bar?.contains(screen.getByRole("button", { name: "Map" }))).toBe(true);
+    expect(document.documentElement.style.getPropertyValue("--desktop-bar-height")).not.toBe("");
 });

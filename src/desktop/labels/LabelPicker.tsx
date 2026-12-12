@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Checkbox, FormControlLabel, Popover, Typography } from "@mui/material";
 
 import type { LabelEdit, LabelNoun } from "./LabelChips";
+import { capitalize, sortedLabels } from "./labels";
 import NewLabelField from "./NewLabelField";
 import type { LabelSet } from "./types";
 
@@ -16,31 +18,39 @@ type Props = {
     onClose: () => void;
 };
 
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
 // One popover for the whole page. It sits at a fixed place on screen, so it stays open while the
 // rows behind it move between sections.
 export default function LabelPicker({ set, noun, edit, onToggle, onCreate, onClose }: Props) {
+    const open = edit !== null;
+    // The last target: the box still shows it while it fades out (MUI unmounts it after that).
+    const [shown, setShown] = useState(edit);
+    if (edit && edit !== shown) setShown(edit);
+    // Counts the openings. As a key it empties the name field even when the picker opens again
+    // before the fade ended.
+    const [opening, setOpening] = useState({ open, count: 0 });
+    if (open !== opening.open) setOpening({ open, count: opening.count + (open ? 1 : 0) });
+
     return (
         <Popover
-            open={edit !== null}
+            open={open}
             anchorReference="anchorPosition"
-            anchorPosition={edit?.position}
+            anchorPosition={shown?.position}
             onClose={onClose}
+            // Dark like the dialogs: the theme does that for MuiDialog only.
+            slotProps={{ paper: { sx: { backgroundColor: "var(--color-gunmetal-dark)" } } }}
         >
-            {/* Mounted only while open (MUI), so a half-typed name is gone at the next opening. */}
-            {edit && (
-                <div className="desktop-label-popover">
-                    <Typography variant="subtitle2">{`${capitalize(noun.many)} of ${edit.targetName}`}</Typography>
-                    {set.labels.map((item) => (
+            {shown && (
+                <div key={opening.count} className="desktop-label-popover">
+                    <Typography variant="subtitle2">{`${capitalize(noun.many)} of ${shown.targetName}`}</Typography>
+                    {sortedLabels(set.labels).map((item) => (
                         <FormControlLabel
                             key={item.id}
                             label={item.name}
                             control={
                                 <Checkbox
                                     size="small"
-                                    checked={(set.assigned[edit.targetId] ?? []).includes(item.id)}
-                                    onChange={() => onToggle(edit.targetId, item.id)}
+                                    checked={(set.assigned[shown.targetId] ?? []).includes(item.id)}
+                                    onChange={() => onToggle(shown.targetId, item.id)}
                                 />
                             }
                         />
@@ -49,7 +59,7 @@ export default function LabelPicker({ set, noun, edit, onToggle, onCreate, onClo
                     <NewLabelField
                         set={set}
                         noun={noun}
-                        onCreate={(name) => onCreate(edit.targetId, name)}
+                        onCreate={(name) => onCreate(shown.targetId, name)}
                         autoFocus={set.labels.length === 0}
                     />
                 </div>

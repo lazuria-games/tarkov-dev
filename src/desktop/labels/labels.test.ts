@@ -1,11 +1,13 @@
 import { describe, expect, it } from "@rstest/core";
 import {
+    capitalize,
     createLabel,
     deleteLabel,
     labelNameError,
     labelsOf,
     renameLabel,
     sanitizeLabelSet,
+    sortedLabels,
     toggleLabel,
 } from "./labels";
 import { emptyLabelSet, type LabelSet } from "./types";
@@ -51,9 +53,22 @@ describe("labels", () => {
     });
 
     it("lists a target's labels A to Z", () => {
-        const set = { ...base, assigned: { q1: ["g2", "g1"] } };
-        expect(labelsOf(set, "q1").map((label) => label.name)).toEqual(["Kappa", "Raid night"]);
-        expect(labelsOf(set, "nope")).toEqual([]);
+        expect(labelsOf(base.labels, ["g2", "g1"]).map((label) => label.name)).toEqual(["Kappa", "Raid night"]);
+        expect(labelsOf(base.labels, undefined)).toEqual([]);
+    });
+
+    it("sorts labels A to Z, ignoring case, without touching the list it gets", () => {
+        const labels = [
+            { id: "1", name: "solo" },
+            { id: "2", name: "Zeta" },
+            { id: "3", name: "Kappa" },
+        ];
+        expect(sortedLabels(labels).map((label) => label.name)).toEqual(["Kappa", "solo", "Zeta"]);
+        expect(labels[0].name).toBe("solo");
+    });
+
+    it("capitalizes a text", () => {
+        expect(capitalize("new group")).toBe("New group");
     });
 
     it("drops damaged labels", () => {

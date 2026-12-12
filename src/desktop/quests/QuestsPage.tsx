@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import useMapsData from "../../features/maps/index.js";
@@ -7,10 +7,17 @@ import { dataState, type FetchStatus } from "../fir/data-state";
 import type { LabelEdit } from "../labels/LabelChips";
 import LabelPicker from "../labels/LabelPicker";
 import ManageLabelsDialog from "../labels/ManageLabelsDialog";
+import LazyRow from "../shell/LazyRow";
 import Section from "../shell/Section";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
-import { questGroupCreated, questGroupDeleted, questGroupRenamed, questGroupToggled } from "../tracker/trackerSlice";
+import {
+    questGroupCreated,
+    questGroupDeleted,
+    questGroupRenamed,
+    questGroupToggled,
+    questTracked,
+} from "../tracker/trackerSlice";
 import { questViewChanged } from "../views/viewsSlice";
 import { GROUP_NOUN, QUEST_NOUN } from "./quest-text";
 import { questFilterOptions, questSections, validQuestView } from "./quest-list";
@@ -32,13 +39,20 @@ export default function QuestsPage() {
     const [search, setSearch] = useState("");
     const [managing, setManaging] = useState(false);
     const [editing, setEditing] = useState<LabelEdit | null>(null);
-    const [loadedOnce, setLoadedOnce] = useState(false);
+    const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
 
-    // Without maps the quests still list (their map sections read "Unknown map"), so a failed fetch
-    // of the maps doesn't count; a pending one does, or every map section would be "Unknown map".
-    const state = dataState([questsStatus, mapsStatus === "failed" ? "succeeded" : mapsStatus], loadedOnce);
+    // Without maps the quests still list (their map sections read "Unknown map"), so once the maps
+    // failed the page doesn't wait for them, not even while they are tried again. Their first fetch
+    // does hold it back, or every map section would be "Unknown map".
+    const [mapsFailed, setMapsFailed] = useState(false);
+    if (mapsStatus === "failed" && !mapsFailed) setMapsFailed(true);
+    const state = dataState([
+        { status: questsStatus, hasData: quests.length > 0 },
+        { status: mapsStatus, hasData: mapsFailed || (maps ?? []).length > 0 },
+    ]);
     const ready = state === "ready";
-    if (ready && !loadedOnce) setLoadedOnce(true);
+    // While searching every section is open: a match inside a closed one would look like no match.
+    const searching = search.trim() !== "";
 
     const mapLookup = useMemo(() => mapIndex(maps ?? []), [maps]);
     const options = useMemo(
@@ -89,10 +103,32 @@ export default function QuestsPage() {
         [dispatch],
     );
     const closePicker = useCallback(() => setEditing(null), []);
+
+    // Starring adds a row to the Tracked section and unstarring takes one away, both above the
+    // pointer. The clicked star stays where it was on screen, or the next click would hit another
+    // quest. (A star clicked inside Tracked goes away with its row: then there is nothing to keep.)
+    const [lastStarred, setLastStarred] = useState<string | null>(null);
+    const clickedStarRef = useRef<{ star: HTMLElement; top: number } | null>(null);
+    const trackQuest = useCallback(
+        (questId: string, track: boolean, star: HTMLElement) => {
+            clickedStarRef.current = { star, top: star.getBoundingClientRect().top };
+            setLastStarred(questId);
+            dispatch(questTracked({ questId, tracked: track }));
+        },
+        [dispatch],
+    );
+    useLayoutEffect(() => {
+        const clicked = clickedStarRef.current;
+        clickedStarRef.current = null;
+        if (scroller && clicked?.star.isConnected) {
+            scroller.scrollTop += clicked.star.getBoundingClientRect().top - clicked.top;
+        }
+    }, [data.tracked, scroller]);
+
     const noHistory = data.events.length === 0 && Object.keys(data.marks).length === 0 && data.imported === null;
 
     return (
-        <div className="desktop-quests">
+        <div ref={setScroller} className="desktop-quests">
             {noHistory && (
                 <div className="desktop-quests-hint">
                     No quest history yet. Play with the app open, or import Quest Viewer progress in Settings.
@@ -122,23 +158,32 @@ export default function QuestsPage() {
                     title={section.title}
                     count={String(section.questIds.length)}
                     collapsed={collapsed.has(section.key)}
+                    locked={searching}
                     onToggle={() => toggleSection(section.key)}
                 >
                     {section.questIds.map((questId) => {
                         const quest = byId.get(questId) as PageQuest;
                         const status = trackerView.statuses.get(questId);
                         return (
-                            <QuestRow
+                            <LazyRow
                                 key={`${section.key}:${questId}`}
-                                quest={quest}
-                                state={status?.state}
-                                source={status?.source}
-                                mark={data.marks[questId]?.state}
-                                pinOverride={data.pinOverrides[questId]}
-                                tracked={tracked.has(questId)}
-                                groups={data.groups}
-                                onEdit={setEditing}
-                            />
+                                root={scroller}
+                                // Mounted with its real height, so the page can make up for it exactly.
+                                mounted={section.key === "tracked" && questId === lastStarred}
+                            >
+                                <QuestRow
+                                    quest={quest}
+                                    state={status?.state}
+                                    source={status?.source}
+                                    mark={data.marks[questId]?.state}
+                                    pinOverride={data.pinOverrides[questId]}
+                                    tracked={tracked.has(questId)}
+                                    labels={data.groups.labels}
+                                    labelIds={data.groups.assigned[questId]}
+                                    onTrack={trackQuest}
+                                    onEdit={setEditing}
+                                />
+                            </LazyRow>
                         );
                     })}
                 </Section>

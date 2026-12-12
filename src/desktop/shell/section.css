@@ -16,6 +16,10 @@
     border-bottom: 1px solid #555;
 }
 
+.desktop-section-header[aria-disabled="true"] {
+    cursor: default;
+}
+
 .desktop-section-title {
     font-size: 15px;
     font-weight: bold;

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button, TextField } from "@mui/material";
 
 import type { LabelNoun } from "./LabelChips";
-import { labelNameError } from "./labels";
+import { capitalize, labelNameError } from "./labels";
 import type { LabelSet } from "./types";
 
 type Props = {
@@ -11,8 +11,6 @@ type Props = {
     onCreate: (name: string) => void;
     autoFocus?: boolean;
 };
-
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 // The "New group" box with its Add button. Says why a name is refused and creates nothing then.
 export default function NewLabelField({ set, noun, onCreate, autoFocus }: Props) {
@@ -50,7 +48,7 @@ export default function NewLabelField({ set, noun, onCreate, autoFocus }: Props)
                     }
                 }}
             />
-            <Button variant="outlined" onClick={add}>
+            <Button variant="outlined" color="inherit" onClick={add}>
                 Add
             </Button>
         </div>

@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { ErrorBoundary } from "react-error-boundary";
 import { useDispatch, useSelector } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
@@ -37,8 +38,11 @@ import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
 import { factionSet, logEventsReceived, pinsComputed, progressImported, trackerLoaded } from "../tracker/trackerSlice";
 import type { Faction } from "../tracker/types";
+import { errorMessage, sentence } from "./error-text";
 import SettingsDialog from "./SettingsDialog";
 import StatusStrip from "./StatusStrip";
+import TabError from "./TabError";
+import { useBarHeight } from "./use-bar-height";
 import { useFollowRaid } from "./use-follow-raid";
 import "./desktop.css";
 
@@ -59,8 +63,6 @@ const NO_FILES: ScreenshotFile[] = [];
 const isQuestEvent = (event: GameEvent): event is QuestEvent =>
     event.type === "questAccepted" || event.type === "questTurnedIn";
 
-const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
-
 // What to tell the player when progress.json could not be used, by cause.
 function loadErrorText(error: unknown): string {
     if (error instanceof ProgressFileError) {
@@ -72,8 +74,7 @@ function loadErrorText(error: unknown): string {
             "The previous copy may be in progress.json.bak in the app's data folder."
         );
     }
-    const reason = error instanceof Error ? error.message : String(error);
-    return `progress.json could not be read: ${sentence(reason)} Nothing will be saved. Try restarting the app.`;
+    return `progress.json could not be read: ${sentence(errorMessage(error))} Nothing will be saved. Try restarting the app.`;
 }
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
@@ -89,6 +90,8 @@ export default function DesktopApp() {
     // A failed save, until a later save works. A load error always wins and never clears.
     const [saveError, setSaveError] = useState<string | null>(null);
     const banner = loadError ?? saveError;
+    const topRef = useRef<HTMLDivElement>(null);
+    useBarHeight(topRef);
     const reduxDispatch = useDispatch<DesktopDispatch>();
     const tracker = useSelector((root: DesktopRootState) => root.tracker);
     const fir = useSelector((root: DesktopRootState) => root.fir);
@@ -231,9 +234,7 @@ export default function DesktopApp() {
         const timer = setTimeout(() => {
             savePersisted({ settings, tracker: trackerData, fir: firData, views: viewsData })
                 .then(() => setSaveError(null))
-                .catch((error) =>
-                    setSaveError(`Progress not saved: ${error instanceof Error ? error.message : String(error)}`),
-                );
+                .catch((error) => setSaveError(`Progress not saved: ${errorMessage(error)}`));
         }, SAVE_DELAY_MS);
         return () => clearTimeout(timer);
     }, [canSave, tracker.loaded, fir.loaded, views.loaded, settings, trackerData, firData, viewsData]);
@@ -277,79 +278,84 @@ export default function DesktopApp() {
     return (
         <>
             <WindowFocusHandler />
-            <div className="desktop-bar navigation">
-                <button
-                    type="button"
-                    className={`desktop-tab${onMap ? " desktop-tab-active" : ""}`}
-                    onClick={() => navigate(`/map/${lastMapRef.current}`)}
-                >
-                    Map
-                </button>
-                <button
-                    type="button"
-                    className={`desktop-tab${onQuests ? " desktop-tab-active" : ""}`}
-                    onClick={() => navigate("/quests")}
-                >
-                    Quests
-                </button>
-                <button
-                    type="button"
-                    className={`desktop-tab${onFir ? " desktop-tab-active" : ""}`}
-                    onClick={() => navigate("/fir")}
-                >
-                    FIR items
-                </button>
-                <select
-                    className="desktop-map-select"
-                    hidden={!onMap}
-                    aria-label="Map"
-                    value={currentMap}
-                    onChange={(event) => navigate(`/map/${event.target.value}`)}
-                >
-                    {maps.map((map) => (
-                        <option key={map.key} value={map.key}>
-                            {map.name}
-                        </option>
-                    ))}
-                </select>
-                <StatusStrip state={state} mapName={mapName} quests={questCounts} screenshots={screenshotInfo} />
-                <button type="button" className="desktop-settings-button" onClick={() => setSettingsOpen(true)}>
-                    ⚙ Settings
-                </button>
-            </div>
-            {banner && (
-                <div className="desktop-banner" role="alert">
-                    {banner}
+            <div ref={topRef} className="desktop-top navigation">
+                <div className="desktop-bar">
+                    <button
+                        type="button"
+                        className={`desktop-tab${onMap ? " desktop-tab-active" : ""}`}
+                        onClick={() => navigate(`/map/${lastMapRef.current}`)}
+                    >
+                        Map
+                    </button>
+                    <button
+                        type="button"
+                        className={`desktop-tab${onQuests ? " desktop-tab-active" : ""}`}
+                        onClick={() => navigate("/quests")}
+                    >
+                        Quests
+                    </button>
+                    <button
+                        type="button"
+                        className={`desktop-tab${onFir ? " desktop-tab-active" : ""}`}
+                        onClick={() => navigate("/fir")}
+                    >
+                        FIR items
+                    </button>
+                    <select
+                        className="desktop-map-select"
+                        hidden={!onMap}
+                        aria-label="Map"
+                        value={currentMap}
+                        onChange={(event) => navigate(`/map/${event.target.value}`)}
+                    >
+                        {maps.map((map) => (
+                            <option key={map.key} value={map.key}>
+                                {map.name}
+                            </option>
+                        ))}
+                    </select>
+                    <StatusStrip state={state} mapName={mapName} quests={questCounts} screenshots={screenshotInfo} />
+                    <button type="button" className="desktop-settings-button" onClick={() => setSettingsOpen(true)}>
+                        ⚙ Settings
+                    </button>
                 </div>
-            )}
-            <Routes>
-                <Route
-                    path="/map/:currentMap"
-                    element={
-                        <Suspense fallback={<Loading />}>
-                            <MapPage />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/quests"
-                    element={
-                        <Suspense fallback={<Loading />}>
-                            <QuestsPage />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/fir"
-                    element={
-                        <Suspense fallback={<Loading />}>
-                            <FirPage />
-                        </Suspense>
-                    }
-                />
-                {/* Also catches the map popups' quest links, which have no page in the app yet. */}
-                <Route path="*" element={<Navigate to={`/map/${raid?.mapKey ?? FALLBACK_MAP}`} replace />} />
-            </Routes>
+                {banner && (
+                    <div className="desktop-banner" role="alert">
+                        {banner}
+                    </div>
+                )}
+            </div>
+            {/* A page that fails must not take the log following and the saving here down with it. */}
+            <ErrorBoundary FallbackComponent={TabError} resetKeys={[location.pathname]}>
+                <Routes>
+                    <Route
+                        path="/map/:currentMap"
+                        element={
+                            <Suspense fallback={<Loading />}>
+                                <MapPage />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="/quests"
+                        element={
+                            <Suspense fallback={<Loading />}>
+                                <QuestsPage />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="/fir"
+                        element={
+                            <Suspense fallback={<Loading />}>
+                                <FirPage />
+                            </Suspense>
+                        }
+                    />
+                    {/* Also catches the map popups' quest links, which have no page in the app yet. */}
+                    <Route path="*" element={<Navigate to={`/map/${raid?.mapKey ?? FALLBACK_MAP}`} replace />} />
+                </Routes>
+            </ErrorBoundary>
             {settingsOpen && (
                 <SettingsDialog
                     open

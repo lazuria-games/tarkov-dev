@@ -54,12 +54,17 @@ export function toggleLabel(set: LabelSet, targetId: string, labelId: string): L
     return { ...set, assigned };
 }
 
-export function labelsOf(set: LabelSet, targetId: string): Label[] {
-    const ids = set.assigned[targetId] ?? [];
-    return set.labels
-        .filter((label) => ids.includes(label.id))
-        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+// The order labels are shown in, everywhere: A→Z, ignoring case.
+export function sortedLabels(labels: Label[]): Label[] {
+    return [...labels].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
+
+// A target's labels, given the ids assigned to it.
+export function labelsOf(labels: Label[], ids: string[] | undefined): Label[] {
+    return ids ? sortedLabels(labels.filter((label) => ids.includes(label.id))) : [];
+}
+
+export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 // Keeps only well-formed labels (first one wins on a repeated id or name, a name is cut to the
 // limit) and only the assignments that point at a kept label.

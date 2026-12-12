@@ -94,7 +94,8 @@ export function firRows(
         items: FirItem[];
         statuses: Map<string, QuestStatus>;
         faction: Faction;
-        fir: FirData;
+        // Only these, so a change to the player's categories doesn't rebuild the rows.
+        fir: Pick<FirData, "built" | "owned" | "showNonFir">;
     },
     search = "",
 ): FirRow[] {

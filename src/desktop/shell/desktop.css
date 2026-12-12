@@ -1,5 +1,12 @@
-/* The fork's map page sizes itself to the window height minus `.navigation`,
-   so the whole top bar carries that class. */
+/* The bar and the banner. The fork's map page sizes itself to the window height minus
+   `.navigation`, so this element carries that class. Sticky, so a banner can't be scrolled away;
+   above Leaflet's controls (up to 1000), below the dialogs (1300). */
+.desktop-top {
+    position: sticky;
+    top: 0;
+    z-index: 1100;
+}
+
 .desktop-bar {
     display: flex;
     gap: 12px;
@@ -10,11 +17,7 @@
     font-size: 14px;
 }
 
-/* Above Leaflet's controls (up to 1000), below the dialogs (1300). */
 .desktop-banner {
-    position: sticky;
-    top: 0;
-    z-index: 1100;
     padding: 4px 12px;
     color: #f2a93b;
     background-color: #000;
@@ -30,6 +33,11 @@
     background: none;
     border: none;
     border-bottom: 2px solid transparent;
+}
+
+.desktop-tab-error {
+    padding: 12px 16px;
+    color: #f2a93b;
 }
 
 .desktop-tab-active {

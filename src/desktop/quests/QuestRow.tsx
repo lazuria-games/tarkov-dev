@@ -3,9 +3,9 @@ import { useDispatch, useSelector } from "react-redux";
 import { Accordion, AccordionDetails, AccordionSummary, Checkbox, MenuItem, TextField } from "@mui/material";
 
 import LabelChips, { type LabelEdit } from "../labels/LabelChips";
-import type { LabelSet } from "../labels/types";
+import type { Label } from "../labels/types";
 import type { DesktopDispatch, DesktopRootState } from "../store";
-import { objectiveTicked, pinOverrideSet, questMarked, questTracked } from "../tracker/trackerSlice";
+import { objectiveTicked, pinOverrideSet, questMarked } from "../tracker/trackerSlice";
 import { MANUAL_STATES, type ManualState, type PinOverride, type QuestState, type StateSource } from "../tracker/types";
 import { GROUP_NOUN, STATE_LABELS } from "./quest-text";
 
@@ -92,12 +92,16 @@ type Props = {
     mark: ManualState | undefined;
     pinOverride: PinOverride | undefined;
     tracked: boolean;
-    groups: LabelSet;
+    labels: Label[];
+    // The ids of this quest's own groups.
+    labelIds: string[] | undefined;
+    // Gets the clicked star too, so the page can keep it where it is on screen.
+    onTrack: (questId: string, tracked: boolean, star: HTMLElement) => void;
     onEdit: (edit: LabelEdit) => void;
 };
 
-// Takes only values that stay equal between renders, so starring one quest leaves the other rows alone.
-function QuestRow({ quest, state, source, mark, pinOverride, tracked, groups, onEdit }: Props) {
+// Takes only values that stay equal between renders, so a change to one quest leaves the other rows alone.
+function QuestRow({ quest, state, source, mark, pinOverride, tracked, labels, labelIds, onTrack, onEdit }: Props) {
     const dispatch = useDispatch<DesktopDispatch>();
     const questId = quest.id;
 
@@ -114,7 +118,7 @@ function QuestRow({ quest, state, source, mark, pinOverride, tracked, groups, on
                         {...keepClosed}
                         onClick={(event) => {
                             event.stopPropagation();
-                            dispatch(questTracked({ questId, tracked: !tracked }));
+                            onTrack(questId, !tracked, event.currentTarget);
                         }}
                     >
                         {tracked ? "\u2605" : "\u2606"}
@@ -127,7 +131,8 @@ function QuestRow({ quest, state, source, mark, pinOverride, tracked, groups, on
                     )}
                     <span className="desktop-quest-trader">{quest.trader.name ?? "Unknown trader"}</span>
                     <LabelChips
-                        set={groups}
+                        labels={labels}
+                        labelIds={labelIds}
                         targetId={questId}
                         targetName={quest.name}
                         noun={GROUP_NOUN}
@@ -189,7 +194,9 @@ const sameProps = (a: Props, b: Props) =>
     a.mark === b.mark &&
     a.pinOverride === b.pinOverride &&
     a.tracked === b.tracked &&
-    a.groups === b.groups &&
+    a.labels === b.labels &&
+    a.labelIds === b.labelIds &&
+    a.onTrack === b.onTrack &&
     a.onEdit === b.onEdit &&
     sameQuest(a.quest, b.quest);
 

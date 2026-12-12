@@ -28,3 +28,18 @@ test("shows its content when open", () => {
     expect(screen.getByText("inside")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Customs/ }).getAttribute("aria-expanded")).toBe("true");
 });
+
+test("a locked section is open and its header does nothing", () => {
+    const onToggle = rs.fn();
+    render(
+        <Section title="Customs" count="3 quests" collapsed locked onToggle={onToggle}>
+            <p>inside</p>
+        </Section>,
+    );
+    expect(screen.getByText("inside")).toBeTruthy();
+    const header = screen.getByRole("button", { name: /Customs/ });
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+    expect(header.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(header);
+    expect(onToggle).not.toHaveBeenCalled();
+});

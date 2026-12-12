@@ -1,6 +1,6 @@
 .desktop-quests {
     box-sizing: border-box;
-    height: calc(100vh - var(--desktop-bar-height, 42px));
+    height: calc(100vh - var(--desktop-bar-height, 53px));
     padding: 12px 16px 24px;
     overflow-y: auto;
 }
@@ -18,10 +18,13 @@
     color: #b8b8b8;
 }
 
+/* Wraps when many or long labels leave no room for the name. */
 .desktop-quest-summary {
     display: flex;
     flex: 1;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    min-width: 0;
     align-items: center;
 }
 
@@ -42,7 +45,8 @@
 }
 
 .desktop-quest-name {
-    flex: 1;
+    flex: 1 1 160px;
+    min-width: 160px;
 }
 
 .desktop-quest-badge {

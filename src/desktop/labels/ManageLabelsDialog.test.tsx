@@ -104,3 +104,20 @@ test("Enter in the new field adds without submitting", () => {
     expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false);
     expect(props.onCreate).toHaveBeenCalledWith("Duo");
 });
+
+test("lists the labels A to Z", () => {
+    renderDialog({ set: { ...set, labels: [...set.labels].reverse() } });
+    const names = screen
+        .getAllByRole("textbox", { name: /^Name of/ })
+        .map((field) => (field as HTMLInputElement).value);
+    expect(names).toEqual(["Kappa", "Raid night", "Solo"]);
+});
+
+test("its plain buttons have the dialog's text colour; Delete stays red", () => {
+    renderDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Solo" }));
+    for (const name of ["Add", "Keep", "Close"]) {
+        expect(screen.getByRole("button", { name }).className).toContain("MuiButton-colorInherit");
+    }
+    expect(screen.getByRole("button", { name: "Delete Solo" }).className).toContain("MuiButton-colorError");
+});

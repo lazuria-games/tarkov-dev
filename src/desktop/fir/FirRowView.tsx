@@ -1,21 +1,27 @@
 import { memo } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch } from "react-redux";
 import { Accordion, AccordionDetails, AccordionSummary, TextField } from "@mui/material";
 
-import LabelChips, { type LabelEdit, type LabelNoun } from "../labels/LabelChips";
-import type { DesktopDispatch, DesktopRootState } from "../store";
+import LabelChips, { type LabelEdit } from "../labels/LabelChips";
+import type { Label } from "../labels/types";
+import type { DesktopDispatch } from "../store";
 import { labelTarget } from "./categories";
+import { CATEGORY_NOUN } from "./fir-text";
 import { ownedSet } from "./firSlice";
 import { clampOwned } from "./needs";
 import type { FirRow } from "./types";
 
-// Module-level so the memoized chips see the same object on every render.
-const noun: LabelNoun = { one: "category", many: "categories" };
+type Props = {
+    row: FirRow;
+    labels: Label[];
+    // The ids of this row's own categories.
+    labelIds: string[] | undefined;
+    onEdit: (edit: LabelEdit) => void;
+};
 
-function FirRowView({ row, onEdit }: { row: FirRow; onEdit: (edit: LabelEdit) => void }) {
+// Takes only values that stay equal between renders, so ticking one category leaves the other rows alone.
+function FirRowView({ row, labels, labelIds, onEdit }: Props) {
     const dispatch = useDispatch<DesktopDispatch>();
-    const categories = useSelector((root: DesktopRootState) => root.fir.data.categories);
-    const targetId = labelTarget(row);
 
     return (
         <Accordion
@@ -34,10 +40,11 @@ function FirRowView({ row, onEdit }: { row: FirRow; onEdit: (edit: LabelEdit) =>
                     <span className="fir-name">{row.name}</span>
                     {!row.fir && <span className="fir-chip">not FIR</span>}
                     <LabelChips
-                        set={categories}
-                        targetId={targetId}
+                        labels={labels}
+                        labelIds={labelIds}
+                        targetId={labelTarget(row)}
                         targetName={row.name}
-                        noun={noun}
+                        noun={CATEGORY_NOUN}
                         onEdit={onEdit}
                     />
                     <span className="fir-count">

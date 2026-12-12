@@ -16,14 +16,16 @@ import useQuestsData from "../../features/quests/index.js";
 import type { LabelEdit } from "../labels/LabelChips";
 import LabelPicker from "../labels/LabelPicker";
 import ManageLabelsDialog from "../labels/ManageLabelsDialog";
+import LazyRow from "../shell/LazyRow";
 import Section from "../shell/Section";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
 import { firViewChanged } from "../views/viewsSlice";
 import type { FirGroupBy } from "../views/types";
-import { firSections, type HandbookCategory } from "./categories";
+import { firSections, type HandbookCategory, labelTarget } from "./categories";
 import { dataState, type FetchStatus } from "./data-state";
 import { builtLevel, setBuiltLevel } from "./hideout";
+import { CATEGORY_NOUN, ITEM_NOUN } from "./fir-text";
 import { firRows } from "./needs";
 import {
     builtSet,
@@ -40,34 +42,51 @@ import "./fir.css";
 type View = "items" | "hideout";
 type Status = FetchStatus;
 
-const categoryNoun = { one: "category", many: "categories" };
-const itemNoun = { one: "item", many: "items" };
-
 export default function FirPage() {
     const dispatch = useDispatch<DesktopDispatch>();
     const { data: quests, status: questsStatus } = useQuestsData() as { data: FirQuest[]; status: Status };
     const { data: stations, status: hideoutStatus } = useHideoutData() as { data: FirStation[]; status: Status };
     const { data: items, status: itemsStatus } = useItemsData() as { data: FirItem[]; status: Status };
     // Only for grouping: if it isn't ready or fails, the rows go under "Other".
-    const { data: handbook } = useHandbookData() as { data?: HandbookCategory[] };
+    const { data: handbook } = useHandbookData() as { data?: { handbookCategories?: HandbookCategory[] } };
+    const handbookCategories = handbook?.handbookCategories;
     const view = useSelector(selectTrackerView);
     const firView = useSelector((root: DesktopRootState) => root.views.data.fir);
     const faction = useSelector((root: DesktopRootState) => root.tracker.data.faction);
     const fir = useSelector((root: DesktopRootState) => root.fir.data);
     const [mode, setMode] = useState<View>("items");
     const [search, setSearch] = useState("");
-    const [loadedOnce, setLoadedOnce] = useState(false);
     const [managing, setManaging] = useState(false);
     const [editing, setEditing] = useState<LabelEdit | null>(null);
     const [alsoBuilt, setAlsoBuilt] = useState<string[]>([]);
+    const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
 
-    const state = dataState([questsStatus, hideoutStatus, itemsStatus], loadedOnce);
+    const state = dataState([
+        { status: questsStatus, hasData: quests.length > 0 },
+        { status: hideoutStatus, hasData: stations.length > 0 },
+        { status: itemsStatus, hasData: items.length > 0 },
+    ]);
     const ready = state === "ready";
-    if (ready && !loadedOnce) setLoadedOnce(true);
+    // While searching every section is open: a match inside a closed one would look like no match.
+    const searching = search.trim() !== "";
 
+    const { built, owned, showNonFir, categories } = fir;
     const rows = useMemo(
-        () => (ready ? firRows({ quests, stations, items, statuses: view.statuses, faction, fir }, search) : []),
-        [ready, quests, stations, items, view.statuses, faction, fir, search],
+        () =>
+            ready
+                ? firRows(
+                      {
+                          quests,
+                          stations,
+                          items,
+                          statuses: view.statuses,
+                          faction,
+                          fir: { built, owned, showNonFir },
+                      },
+                      search,
+                  )
+                : [],
+        [ready, quests, stations, items, view.statuses, faction, built, owned, showNonFir, search],
     );
     const stillNeeded = rows.filter((row) => row.have < row.need).length;
 
@@ -76,10 +95,10 @@ export default function FirPage() {
             firSections(rows, {
                 groupBy: firView.groupBy,
                 items,
-                categories: handbook ?? [],
-                custom: fir.categories,
+                categories: handbookCategories ?? [],
+                custom: categories,
             }),
-        [rows, firView.groupBy, items, handbook, fir.categories],
+        [rows, firView.groupBy, items, handbookCategories, categories],
     );
 
     const toggleSection = (key: string) =>
@@ -144,7 +163,7 @@ export default function FirPage() {
     };
 
     return (
-        <div className="desktop-fir">
+        <div ref={setScroller} className="desktop-fir">
             <ToggleButtonGroup
                 exclusive
                 size="small"
@@ -189,16 +208,16 @@ export default function FirPage() {
                             <MenuItem value="custom">My categories</MenuItem>
                             <MenuItem value="none">None</MenuItem>
                         </TextField>
-                        <Button size="small" onClick={() => setManaging(true)}>
+                        <Button size="small" color="inherit" onClick={() => setManaging(true)}>
                             Manage categories
                         </Button>
                     </div>
                     {managing && (
                         <ManageLabelsDialog
-                            set={fir.categories}
+                            set={categories}
                             title="Manage categories"
-                            noun={categoryNoun}
-                            targets={itemNoun}
+                            noun={CATEGORY_NOUN}
+                            targets={ITEM_NOUN}
                             onCreate={createCategory}
                             onRename={renameCategory}
                             onDelete={deleteCategory}
@@ -207,7 +226,7 @@ export default function FirPage() {
                     )}
                     <div className="fir-hint">{stillNeeded} items still needed</div>
                     {rows.length === 0 && (
-                        <div className="fir-hint">{search.trim() ? "No items match." : "Nothing left to collect."}</div>
+                        <div className="fir-hint">{searching ? "No items match." : "Nothing left to collect."}</div>
                     )}
                     {sections.map((section) => (
                         <Section
@@ -215,16 +234,24 @@ export default function FirPage() {
                             title={section.title}
                             count={`${section.stillNeeded} still needed`}
                             collapsed={firView.collapsed.includes(section.key)}
+                            locked={searching}
                             onToggle={() => toggleSection(section.key)}
                         >
                             {section.rows.map((row) => (
-                                <FirRowView key={`${section.key}:${row.key}`} row={row} onEdit={setEditing} />
+                                <LazyRow key={`${section.key}:${row.key}`} root={scroller}>
+                                    <FirRowView
+                                        row={row}
+                                        labels={categories.labels}
+                                        labelIds={categories.assigned[labelTarget(row)]}
+                                        onEdit={setEditing}
+                                    />
+                                </LazyRow>
                             ))}
                         </Section>
                     ))}
                     <LabelPicker
-                        set={fir.categories}
-                        noun={categoryNoun}
+                        set={categories}
+                        noun={CATEGORY_NOUN}
                         edit={editing}
                         onToggle={toggleCategoryOf}
                         onCreate={createCategoryFor}
