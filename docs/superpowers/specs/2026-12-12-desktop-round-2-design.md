@@ -105,4 +105,9 @@ still decided by the quest's state and the pin overrides.
 
 - The Quests tab starts grouped by map, and the FIR page by category.
 - A turned-in quest keeps its star. It has no pins by then, and the "Active" filter leaves it out.
-- The progress file moves to version 4, so an older build refuses the file instead of dropping the groups.
+- The progress file moves to version 4. From this build on, the app never overwrites a file it can't read,
+  including one from a newer version: it shows a banner and saves nothing. Round 1 builds don't check the
+  version: opened on a version 4 file, they drop the stars and groups. Don't run one again.
+- While the search has text, every section shows open; the saved open or closed state comes back after.
+- Rows mount when they come near the visible area: the full list has 742 rows when grouped by map.
+- An error in one tab doesn't take down the others, log following or saving.
