@@ -52,6 +52,20 @@ test("an item with two positions on one map gives two pins, items first", () => 
     expect(objectivePins(o, "m-customs")).toEqual([]);
 });
 
+// The API lists some zones twice.
+test("pins at the same point of a map count once", () => {
+    const o = objective({
+        zones: [zone("m-woods"), zone("m-woods"), zone("m-woods", 2), zone("m-customs")],
+        possibleLocations: [{ map: { id: "m-woods" }, positions: [at(1), at(1)] }],
+    });
+    expect(objectivePins(o).map((p) => [p.kind, p.mapId, p.position.x])).toEqual([
+        ["item", "m-woods", 1],
+        ["zone", "m-woods", 1],
+        ["zone", "m-woods", 2],
+        ["zone", "m-customs", 1],
+    ]);
+});
+
 test("a zone keeps its outline and heights", () => {
     const o = objective({ zones: [{ ...zone("m-woods"), outline: [at(3)], top: 5, bottom: 1 }] });
     expect(objectivePins(o, "m-woods")[0]).toMatchObject({ outline: [at(3)], top: 5, bottom: 1 });

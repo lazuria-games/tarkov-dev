@@ -1,4 +1,5 @@
-.desktop-focus-pin {
+/* Two classes: Leaflet's own `display: block` would win when its styles load later. */
+.leaflet-marker-icon.desktop-focus-pin {
     box-sizing: border-box;
     display: flex;
     align-items: center;

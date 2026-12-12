@@ -213,7 +213,7 @@ function QuestRow({
 }
 
 // The store hands out new quest objects whenever the shown pins change, so the quest is compared by
-// the fields the row reads. The pins of an objective never change during a session, so they aren't compared.
+// the fields the row reads. The quests are fetched again every 10 minutes, so an open row may keep old pin buttons until it mounts again; that is accepted, so pins aren't compared.
 function sameQuest(a: PageQuest, b: PageQuest) {
     return (
         a === b ||

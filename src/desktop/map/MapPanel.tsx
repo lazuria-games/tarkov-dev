@@ -85,7 +85,12 @@ export default function MapPanel({ mapKey, layers, onShowPins }: Props) {
             {panelOpen && (
                 <>
                     <Section
-                        title={`Quests on ${mapLookup.get(mapId ?? "")?.name ?? mapKey}`}
+                        // A raw key like "night-factory" would read badly, so the name is left out until it is known.
+                        title={
+                            mapLookup.get(mapId ?? "")?.name
+                                ? `Quests on ${mapLookup.get(mapId ?? "")?.name}`
+                                : "Quests"
+                        }
                         count={state === "ready" ? String(listed.length) : ""}
                         {...sectionProps("quests")}
                     >

@@ -172,7 +172,6 @@ test("showing a quest whose pins are all hidden one by one clears them", () => {
 
 test("only changes that differ from the stored choices are written", () => {
     const quests = [quest("q", [obj("q1", "m-customs")])];
-    expect(eye(quests, status(["q", "accepted"]), true, { pinOverrides: { q: "hidden" } }, [])).toEqual([
-        { id: "q", value: null },
-    ]);
+    const data = { pinOverrides: { q: "hidden", q1: "shown" } as const };
+    expect(eye(quests, status(["q", "accepted"]), false, data, ["q1"])).toEqual([{ id: "q1", value: null }]);
 });

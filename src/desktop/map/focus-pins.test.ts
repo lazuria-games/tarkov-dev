@@ -82,18 +82,54 @@ test("a closer zoom is kept", () => {
     expect(map.getZoom()).toBe(5);
 });
 
-test("a zoom animation under way doesn't take the map away from the pin", async () => {
+// Asks for an animated zoom to [0, 0]; Leaflet begins it in the next frame.
+function queueZoom() {
     // jsdom has no transitions, so Leaflet wouldn't animate by itself.
     Object.assign(map, { _zoomAnimated: true });
     map.fitBounds([
         [-20, -20],
         [20, 20],
     ]);
+}
+
+async function beginZoom() {
+    queueZoom();
+    while (!map._animatingZoom) {
+        await wait(1);
+    }
+}
+
+const expectCenter = (lat: number, lng: number) => {
+    expect(map.getCenter().lat).toBeCloseTo(lat);
+    expect(map.getCenter().lng).toBeCloseTo(lng);
+};
+
+test("a queued zoom animation doesn't take the map away from the pin", async () => {
+    queueZoom();
     show([zone]);
     await wait(400);
-    expect(map.getCenter().lat).toBeCloseTo(20);
-    expect(map.getCenter().lng).toBeCloseTo(10);
+    expectCenter(20, 10);
     expect(map.getZoom()).toBe(3);
+});
+
+test("neither does one that ends before the next frame", async () => {
+    await beginZoom();
+    show([zone]);
+    (map as L.Map & { _onZoomTransitionEnd: () => void })._onZoomTransitionEnd();
+    expectCenter(20, 10);
+    await wait(400);
+    expectCenter(20, 10);
+});
+
+test("removing during a zoom animation leaves the map to it", async () => {
+    await beginZoom();
+    show([zone]).remove(); // before the next frame
+    const { remove } = show([zone]);
+    await new Promise(requestAnimationFrame);
+    remove(); // and after it
+    expect(map._animatingZoom).toBe(true);
+    await wait(400);
+    expectCenter(0, 0);
 });
 
 test("several pins are all in view and none opens", () => {

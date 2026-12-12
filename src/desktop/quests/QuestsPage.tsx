@@ -166,7 +166,7 @@ export default function QuestsPage({ fromMap, onShowPins }: Props = {}) {
             {fromQuest && (
                 // Always open, so it never touches the saved collapsed list.
                 <Section key="from-map" title="From the map" count="1" collapsed={false} locked onToggle={() => {}}>
-                    <LazyRow root={scroller} mounted>
+                    <LazyRow key={fromQuest.id} root={scroller} mounted>
                         <QuestRow
                             quest={fromQuest}
                             state={trackerView.statuses.get(fromQuest.id)?.state}

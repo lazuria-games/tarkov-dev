@@ -27,16 +27,25 @@ export type Pin = {
 // Items first, then zones; every map unless mapId is given.
 export function objectivePins(objective: PinObjective, mapId?: string): Pin[] {
     const pins: Pin[] = [];
+    // The API lists some zones twice; a second pin at the same point would be invisible.
+    const add = (pin: Pin) => {
+        const { x, y, z } = pin.position;
+        const isSame = ({ kind, mapId, position: p }: Pin) =>
+            kind === pin.kind && mapId === pin.mapId && p.x === x && p.y === y && p.z === z;
+        if (!pins.some(isSame)) {
+            pins.push(pin);
+        }
+    };
     for (const location of objective.possibleLocations ?? []) {
         if (mapId === undefined || location.map.id === mapId) {
             for (const position of location.positions) {
-                pins.push({ kind: "item", mapId: location.map.id, position });
+                add({ kind: "item", mapId: location.map.id, position });
             }
         }
     }
     for (const zone of objective.zones ?? []) {
         if (mapId === undefined || zone.map.id === mapId) {
-            pins.push({
+            add({
                 kind: "zone",
                 mapId: zone.map.id,
                 position: zone.position,

@@ -60,14 +60,17 @@ export function showFocusPins(
             );
         }
     };
-    goToPins();
     // Leaflet can't stop an animated zoom that has begun, like the page's own on a new map, and its
-    // end would take the map away again. One asked for just now only begins in the next frame.
-    const frame = requestAnimationFrame(() => {
+    // end would take the map away again.
+    const goAgainAfterZoom = () => {
         if (map._animatingZoom) {
             map.once("zoomend", goToPins);
         }
-    });
+    };
+    goToPins();
+    goAgainAfterZoom();
+    // A zoom asked for just now only begins in the next frame.
+    const frame = requestAnimationFrame(goAgainAfterZoom);
 
     if (markers.length === 1) {
         options.onLevel?.(markers[0]);

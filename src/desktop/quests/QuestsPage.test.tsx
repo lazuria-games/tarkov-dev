@@ -210,7 +210,13 @@ test("Tracked only leaves out the untracked quests and the Tracked section", () 
 });
 
 test("marking one quest does not render another row again", () => {
-    const { store } = renderPage();
+    const onShowPins = rs.fn();
+    const store = makeStore();
+    render(
+        <Provider store={store}>
+            <QuestsPage onShowPins={onShowPins} />
+        </Provider>,
+    );
     renders.length = 0;
     act(() => {
         store.dispatch(questMarked({ questId: "q-bravo", state: "turnedIn", at: Date.now() }));
@@ -512,4 +518,21 @@ test("closing sections never saves the one from the map", () => {
     fireEvent.click(header);
     expect(screen.getByText("Objective o-alpha")).toBeTruthy();
     expect(store.getState().views.data.quests.collapsed).toEqual([]);
+});
+
+test("another quest from the map opens its row again", () => {
+    Object.assign(hooks, { quests: [...TASKS, PIN_QUEST], maps: PIN_MAPS });
+    const store = makeStore();
+    const page = (fromMap: string) => (
+        <Provider store={store}>
+            <QuestsPage fromMap={fromMap} />
+        </Provider>
+    );
+    const { rerender } = render(page("q-pins"));
+    const fromSection = () => document.querySelector(".desktop-section") as HTMLElement;
+    const rowHeaderIn = (name: RegExp) => within(fromSection()).getByRole("button", { name, expanded: undefined });
+    fireEvent.click(rowHeaderIn(/Pinned Accepted/));
+    expect(rowHeaderIn(/Pinned Accepted/).getAttribute("aria-expanded")).toBe("false");
+    rerender(page("q-alpha"));
+    expect(rowHeaderIn(/Alpha Accepted/).getAttribute("aria-expanded")).toBe("true");
 });

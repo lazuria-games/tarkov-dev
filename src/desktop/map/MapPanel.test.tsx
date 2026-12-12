@@ -119,13 +119,13 @@ test("lists the map's quests, tracked first, with their eyes", () => {
     expect(within(rowButton("Delta")).getByText("done")).toBeTruthy();
 });
 
-test("a variant is titled after its base map, and a map the API doesn't list after its key", () => {
+test("a variant is titled after its base map, and a map the API doesn't list is just Quests", () => {
     setup({ mapKey: "night-factory" });
     expect(screen.getByRole("button", { name: /Quests on Factory/ })).toBeTruthy();
     expect(screen.getByText("No active quests on this map.")).toBeTruthy();
     cleanup();
     setup({ mapKey: "icebreaker" });
-    expect(screen.getByRole("button", { name: /Quests on icebreaker/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Quests\s*0$/ })).toBeTruthy();
     expect(screen.getByText("No active quests on this map.")).toBeTruthy();
 });
 
