@@ -21,7 +21,7 @@
 
 ## Facts checked (2026-12-11)
 
-- The screenshots folder is `C:\Users\Jan\Documents\Escape from Tarkov\Screenshots` (confirmed by the player). It was created that evening and is still empty.
+- The screenshots folder is `C:\Users\Jan\Documents\Escape from Tarkov\Screenshots` (confirmed by the player). The real names the player took there confirmed the expected format (Task 0).
 - The game's `MakeScreenshot` key is `SysReq` (Print Screen).
 - `set_read_roots` resolves a folder only once. A folder created after the app starts is refused as `outside-roots`, because Windows resolves it to a `\\?\` path later. Task 1 fixes this.
 - The map page already draws the arrow from `settings.playerPosition = { map, position, rotation }`, adds the map's own rotation, and pans to it. That value is kept in `localStorage`, so an old one survives a restart.
@@ -93,12 +93,9 @@ export type ScreenshotStatus = { state: "idle" | "watching" | "missing-folder" |
 
 ---
 
-### Task 0: Gate, one real screenshot (controller and player)
+### Task 0: Gate, real screenshots (controller and player)
 
-- [ ] **Step 1:** Ask the player to take, in a PvE raid, two screenshots from the same spot, the second after turning 90° to the right, and then one in the main menu. If no file appears, Windows is taking the key: turn off "Use the Print screen key to open screen capture" in Windows' keyboard settings, or pick another key in the game.
-- [ ] **Step 2:** List the names: `ls -la --time-style=full-iso "/c/Users/Jan/Documents/Escape from Tarkov/Screenshots"`. Compare them with the pattern in Task 2.
-  - Expected: both raid names match, the second heading is about 90 more than the first, and the menu name doesn't match.
-- [ ] **Step 3:** Put the real names into Task 2's tests in place of the examples marked `SAMPLE`. If the format differs, change Task 2's pattern and this plan, and the spec's "Screenshots" facts, before going on. Commit the updated documents.
+- [x] Passed on 2026-12-11. Two screenshots from one spot on Reserve matched the pattern in Task 2, with headings 217° and 297° after a right turn of about 90° done by hand. A main menu screenshot has no position in its name. The real names are in Task 2's tests.
 
 ### Task 1: Read-only folder listing (Rust)
 
@@ -159,20 +156,24 @@ fn list_files_skips_folders_and_reports_write_times() {
 
 ```ts
 // screenshot-name.test.ts
-test("reads position and heading", () => {
-    // SAMPLE: replaced by a real name in Task 0.
-    const parsed = parseScreenshotName(
-        "2026-12-11[22-47]_-64.91, 2.35, 44.60_0.00000, 0.70711, 0.00000, 0.70711_15.09 (0).png",
+test("reads position and heading from real names", () => {
+    // Taken on Reserve from one spot, the second after turning right.
+    const first = parseScreenshotName(
+        "2026-12-11[23-57]_-141.41, -5.40, 62.44_-0.00307, -0.94826, -0.00454, 0.31745_11.76 (0).png",
     );
-    expect(parsed?.position).toEqual({ x: -64.91, y: 2.35, z: 44.6 });
-    expect(parsed?.rotation).toBeCloseTo(90, 1);
+    const second = parseScreenshotName(
+        "2026-12-11[23-58]_-141.27, -5.39, 62.43_0.01311, 0.52521, 0.00809, -0.85083_11.77 (0).png",
+    );
+    expect(first?.position).toEqual({ x: -141.41, y: -5.4, z: 62.44 });
+    expect(first?.rotation).toBeCloseTo(217.02, 1);
+    expect(second?.rotation).toBeCloseTo(296.63, 1);
 });
 test("the part after the rotation is optional, and small numbers may use an exponent", () => {
     const parsed = parseScreenshotName("2026-12-11[22-47]_1.00, 2.00, 3.00_0.0, 1E-05, 0.0, 1.0 (12).png");
     expect(parsed?.position).toEqual({ x: 1, y: 2, z: 3 });
 });
 test("a name without a position gives null", () => {
-    expect(parseScreenshotName("2026-12-11[22-47] (0).png")).toBeNull(); // SAMPLE: menu screenshot
+    expect(parseScreenshotName("2026-12-11[23-58] (0).png")).toBeNull(); // taken in the main menu
     expect(parseScreenshotName("notes.png")).toBeNull();
 });
 test("headings run clockwise from 0 to 360", () => {

@@ -77,12 +77,11 @@ Each stage is usable on its own and gets its own plan.
   unmasked.
 
 **Screenshots**
-- The folder is `Documents\Escape from Tarkov\Screenshots`, confirmed by the player. It was created on
-  2026-12-11 and is still empty. The game's screenshot key is Print Screen, which Windows may take for
-  the Snipping Tool.
-- The file name is expected to hold the position and the rotation:
-  `YYYY-MM-DD[HH-MM]_x, y, z_qx, qy, qz, qw_<n> (<k>).png`. **Unverified.** Stage 4 starts only after one
-  real sample confirms it.
+- The folder is `Documents\Escape from Tarkov\Screenshots`, confirmed by the player. The game's
+  screenshot key is Print Screen.
+- The file name holds the position and the rotation:
+  `YYYY-MM-DD[HH-MM]_x, y, z_qx, qy, qz, qw_<n> (<k>).png`. Verified on 2026-12-11 with two raid
+  screenshots. One taken in the main menu is named `YYYY-MM-DD[HH-MM] (<k>).png`, without a position.
 
 **Existing logic to reuse** (`_MINION/databuilder/`)
 - `quest_viewer.js` (604 lines) and `hideout_viewer.js` (323 lines): plain JS with `node:test` tests.
@@ -303,6 +302,6 @@ Rust (`rustup`) and Visual Studio Build Tools with the C++ workload, before Stag
 
 - The game's log format can change with a patch. Parsers fail loudly in the status strip, never
   silently.
-- The screenshot name format is unverified (Stage 4 gate).
+- The game could change the screenshot name format with a patch, as with the logs.
 - CORS from the Tauri origin is untested (HTTP plugin fallback).
 - Upstream changes to the map page or the quests selector may conflict with the touch points.
