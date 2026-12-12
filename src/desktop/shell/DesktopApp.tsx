@@ -32,6 +32,7 @@ import "./desktop.css";
 
 const MapPage = React.lazy(() => import("../../pages/map/index.jsx"));
 const QuestsPage = React.lazy(() => import("../quests/QuestsPage"));
+const FirPage = React.lazy(() => import("../fir/FirPage"));
 
 const FALLBACK_MAP = "customs";
 
@@ -69,7 +70,9 @@ export default function DesktopApp() {
     if (currentMap) {
         lastMapRef.current = currentMap;
     }
+    const onMap = location.pathname.startsWith("/map/");
     const onQuests = location.pathname === "/quests";
+    const onFir = location.pathname === "/fir";
 
     useEffect(() => {
         let cancelled = false;
@@ -195,7 +198,7 @@ export default function DesktopApp() {
             <div className="desktop-bar navigation">
                 <button
                     type="button"
-                    className={`desktop-tab${onQuests ? "" : " desktop-tab-active"}`}
+                    className={`desktop-tab${onMap ? " desktop-tab-active" : ""}`}
                     onClick={() => navigate(`/map/${lastMapRef.current}`)}
                 >
                     Map
@@ -207,9 +210,16 @@ export default function DesktopApp() {
                 >
                     Quests
                 </button>
+                <button
+                    type="button"
+                    className={`desktop-tab${onFir ? " desktop-tab-active" : ""}`}
+                    onClick={() => navigate("/fir")}
+                >
+                    FIR items
+                </button>
                 <select
                     className="desktop-map-select"
-                    hidden={onQuests}
+                    hidden={!onMap}
                     aria-label="Map"
                     value={currentMap}
                     onChange={(event) => navigate(`/map/${event.target.value}`)}
@@ -239,6 +249,14 @@ export default function DesktopApp() {
                     element={
                         <Suspense fallback={<Loading />}>
                             <QuestsPage />
+                        </Suspense>
+                    }
+                />
+                <Route
+                    path="/fir"
+                    element={
+                        <Suspense fallback={<Loading />}>
+                            <FirPage />
                         </Suspense>
                     }
                 />
