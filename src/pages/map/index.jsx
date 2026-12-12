@@ -340,6 +340,8 @@ function Map() {
     });
 
     const playerPosition = useSelector((state) => state.settings.playerPosition);
+    // Only the desktop app has a position slice; on the website this is undefined.
+    const playerTrail = useSelector((state) => state.position?.trail);
     // if playerPosition is set, user already has used TarkovMonitor
     // so we can hide the TarkovMonitor link in the settings control
     const playerPositionUsedRef = useRef(!!playerPosition);
@@ -2222,6 +2224,36 @@ function Map() {
             refreshMapSearch();
         }
     }, [mapData, playerPosition, addLayer, dispatch, tMaps]);
+
+    useEffect(() => {
+        // The website has no trail; leave the map alone there.
+        if (playerTrail === undefined) {
+            return;
+        }
+        if (!mapData || mapData.projection !== "interactive") {
+            return;
+        }
+        const map = mapRef.current;
+        if (!map?.options.baseData) {
+            return;
+        }
+
+        map.layerControl.removeLayerFromMap("player-trail");
+
+        if (playerTrail?.map === mapData.key && playerTrail.points.length >= 2) {
+            const style = { color: "#e5c07b", weight: 3, opacity: 0.8, interactive: false };
+            const trailLayer = L.layerGroup();
+            L.polyline(
+                playerTrail.points.map((point) => pos(point.position)),
+                style,
+            ).addTo(trailLayer);
+            // The player arrow marks the last point.
+            for (const point of playerTrail.points.slice(0, -1)) {
+                L.circleMarker(pos(point.position), { ...style, radius: 3 }).addTo(trailLayer);
+            }
+            addLayer(trailLayer, "player-trail", "Landmarks", tMaps("Player trail"));
+        }
+    }, [mapData, playerTrail, addLayer, tMaps]);
 
     if (!mapData) {
         return <ErrorPage />;
