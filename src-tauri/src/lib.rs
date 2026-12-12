@@ -9,6 +9,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             game_files::set_read_roots,
             game_files::list_dir,
+            game_files::list_files,
             game_files::read_appended,
             state_file::load_state,
             state_file::save_state,

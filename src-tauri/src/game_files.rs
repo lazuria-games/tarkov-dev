@@ -22,12 +22,48 @@ pub struct Appended {
 #[derive(Default)]
 pub struct ReadRoots(pub Mutex<Vec<PathBuf>>);
 
-/// True when `path` resolves to a location inside one of `roots`.
+/// True when `path` resolves to a location inside one of `roots`. Roots are resolved here,
+/// at check time, so a folder the game creates later (like Screenshots) starts matching.
 pub fn is_inside(roots: &[PathBuf], path: &Path) -> bool {
     match path.canonicalize() {
-        Ok(resolved) => roots.iter().any(|root| resolved.starts_with(root)),
+        Ok(resolved) => roots.iter().any(|root| match root.canonicalize() {
+            Ok(root) => resolved.starts_with(root),
+            Err(_) => false,
+        }),
         Err(_) => false,
     }
+}
+
+/// A regular file in a listed folder; `modified` is epoch milliseconds.
+#[derive(Debug, Serialize)]
+pub struct ListedFile {
+    pub name: String,
+    pub modified: u64,
+}
+
+/// Regular files directly inside `dir`, sorted by name. Entries whose metadata can't be
+/// read are skipped.
+pub fn list_files_in(dir: &Path) -> io::Result<Vec<ListedFile>> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir)?.filter_map(|entry| entry.ok()) {
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |elapsed| elapsed.as_millis() as u64);
+        files.push(ListedFile {
+            name: entry.file_name().to_string_lossy().into_owned(),
+            modified,
+        });
+    }
+    files.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(files)
 }
 
 /// Reads the complete lines added to `path` since `offset`. Starts over from 0 when the
@@ -89,6 +125,13 @@ pub fn list_dir(path: String, state: State<'_, ReadRoots>) -> Result<Vec<String>
         .collect::<Vec<_>>();
     names.sort();
     Ok(names)
+}
+
+#[tauri::command]
+pub fn list_files(path: String, state: State<'_, ReadRoots>) -> Result<Vec<ListedFile>, String> {
+    let path = PathBuf::from(path);
+    check_readable(&path, &state)?;
+    list_files_in(&path).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -192,5 +235,26 @@ mod tests {
         assert!(is_inside(&roots, &logs.join("a")));
         assert!(!is_inside(&roots, &other));
         assert!(!is_inside(&roots, &logs.join("..").join("other")));
+    }
+
+    #[test]
+    fn is_inside_accepts_a_root_created_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Screenshots"); // kept as given: it doesn't exist yet
+        let roots = vec![root.clone()];
+        assert!(!is_inside(&roots, &root));
+        fs::create_dir_all(&root).unwrap();
+        assert!(is_inside(&roots, &root));
+    }
+
+    #[test]
+    fn list_files_skips_folders_and_reports_write_times() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("sub.png")).unwrap();
+        fs::write(dir.path().join("a.png"), "x").unwrap();
+        let files = list_files_in(dir.path()).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].name, "a.png");
+        assert!(files[0].modified > 1_600_000_000_000);
     }
 }

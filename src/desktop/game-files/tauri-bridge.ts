@@ -1,4 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
+import { documentDir, join } from "@tauri-apps/api/path";
+
+import type { ScreenshotFile } from "../position/types";
 
 // Typed wrappers around the Rust commands in src-tauri/src. Errors reject with the
 // command's error string, e.g. "not-found" or "outside-roots".
@@ -9,6 +12,16 @@ export function setReadRoots(roots: string[]): Promise<void> {
 
 export function listDir(path: string): Promise<string[]> {
     return invoke("list_dir", { path });
+}
+
+// Regular files only, sorted by name; modified is epoch milliseconds.
+export function listFiles(path: string): Promise<ScreenshotFile[]> {
+    return invoke("list_files", { path });
+}
+
+// The game's default screenshot folder: Documents\Escape from Tarkov\Screenshots.
+export async function defaultScreenshotsDir(): Promise<string> {
+    return join(await documentDir(), "Escape from Tarkov", "Screenshots");
 }
 
 export function readAppended(path: string, offset: number): Promise<{ text: string; nextOffset: number }> {
