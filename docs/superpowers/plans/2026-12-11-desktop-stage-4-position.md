@@ -35,7 +35,7 @@
 - **The trail's line can be turned off** in the map's layer list, under "Landmarks" → "Player trail".
 - **"Clear" on the arrow** removes the arrow until the next screenshot. The trail stays.
 - **Default folder:** the Windows Documents folder plus `Escape from Tarkov\Screenshots`, asked from Windows, so a moved Documents folder works. The setting is saved as `null` while it is the default.
-- **After a raid ends** nothing is cleared; the spec clears on the next raid. A screenshot taken in the menu is ignored if its name has no position.
+- **After a raid ends** nothing is cleared; the spec clears on the next raid. A screenshot taken in the menu is ignored if its name has no position. *Changed by the final review, see the end.*
 
 ## Running tasks in parallel (the player asked for parallel agents)
 
@@ -371,3 +371,15 @@ test("a poll that ends after stop reports nothing", async () => {
 - [ ] **Step 4:** Load the next raid. Expected: both are gone.
 - [ ] **Step 5:** List the screenshots folder again. Expected: every file is still there with the same name and write time.
 - [ ] **Step 6:** Run the full suite, the Rust tests and `pnpm exec rsbuild build`. Expected: all pass, and the build exits 0.
+
+---
+
+## Changes from the final review
+
+Where these differ from the tasks above, these hold.
+
+- **The raid ends.** The application log's `PrepareSelectedProfileLocally` line gives a `raidEnded` event, and `DesktopState.raid` gains `endedAt`. `raidTrail(files, raidAt, endedAt)` leaves out files written later, so a hideout or menu screenshot never lands on the raid's map. The finished raid's arrow and trail stay until the next raid. Checked in the player's logs: the line follows 91 of the 92 raids that started, and on 2026-12-11 it falls between the last screenshot with a position (23:58:05) and the one from the menu (23:58:48).
+- **`useFollowRaid` compares the raid's time and map,** not the object, so a raid ending or a log replay doesn't move the app.
+- **Raid events are reported before the push-notifications log is read,** so a failed read can't lose them.
+- **The trail is drawn above the map's icons,** in its own pane, as a `#ffd60a` line with a dark outline. Under the icons it couldn't be seen. On the desktop the arrow sits above the trail; the website's arrow is unchanged.
+- **The status strip** shows its full text as a tooltip, and equal statuses no longer re-render the app.

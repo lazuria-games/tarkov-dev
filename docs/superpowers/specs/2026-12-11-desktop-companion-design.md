@@ -159,6 +159,8 @@ the faction (USEC) and import/export of progress.
   the app starts watching when it appears.
 - Parsers are pure functions that turn text into events:
   - `raidMapLoaded { locationId, at }`
+  - `raidEnded { at }`, from the application log's `PrepareSelectedProfileLocally` line (it follows
+    the end of every finished raid in the player's logs, and repeats in the menu)
   - `questAccepted { taskId, at }`
   - `questTurnedIn { taskId, at }`
   - `screenshotTaken { file, position, rotation, at }`
@@ -248,6 +250,8 @@ Gate: confirm the file name format with a real in-game screenshot first.
   It sets `settings.playerPosition` using the map of the last `raidMapLoaded`, and the map draws the
   arrow and pans to it.
 - Positions from the same raid are joined into a trail. The next `raidMapLoaded` clears it.
+- Screenshots taken after `raidEnded` (menu, hideout) are not part of the raid. Its arrow and trail
+  stay on the map until the next raid.
 - The screenshot file itself is never moved, renamed or deleted.
 
 ### Saving progress
