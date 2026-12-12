@@ -2,21 +2,22 @@ import { isPlainObject } from "../tracker/import";
 import type { QuestFilter } from "../quests/quest-list";
 import { defaultViews, type FirGroupBy, type FirView, type QuestGroupBy, type QuestView, type Views } from "./types";
 
-const QUEST_GROUP_BY: QuestGroupBy[] = ["map", "trader", "group", "none"];
-const FIR_GROUP_BY: FirGroupBy[] = ["category", "custom", "none"];
-const QUEST_FILTERS: QuestFilter[] = [
-    "all",
-    "active",
-    "locked",
-    "available",
-    "accepted",
-    "readyToTurnIn",
-    "turnedIn",
-    "failed",
-];
+// Records, not lists: adding a value to a type makes these fail to compile until it is listed here.
+const QUEST_GROUP_BY: Record<QuestGroupBy, true> = { map: true, trader: true, group: true, none: true };
+const FIR_GROUP_BY: Record<FirGroupBy, true> = { category: true, custom: true, none: true };
+const QUEST_FILTERS: Record<QuestFilter, true> = {
+    all: true,
+    active: true,
+    locked: true,
+    available: true,
+    accepted: true,
+    readyToTurnIn: true,
+    turnedIn: true,
+    failed: true,
+};
 
-const oneOf = <T extends string>(allowed: T[], value: unknown, fallback: T): T =>
-    allowed.includes(value as T) ? (value as T) : fallback;
+const oneOf = <T extends string>(allowed: Record<T, true>, value: unknown, fallback: T): T =>
+    typeof value === "string" && Object.prototype.hasOwnProperty.call(allowed, value) ? (value as T) : fallback;
 const nonEmptyString = (value: unknown, fallback: string) =>
     typeof value === "string" && value !== "" ? value : fallback;
 const strings = (value: unknown): string[] =>

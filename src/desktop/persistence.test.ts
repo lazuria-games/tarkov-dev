@@ -1,7 +1,14 @@
-import { expect, test } from "@rstest/core";
+import { beforeEach, expect, rs, test } from "@rstest/core";
 
 import { emptyFirData } from "./fir/types";
-import { DEFAULT_LOGS_DIR, exportFileName, parsePersisted, parseProgressFile, serializePersisted } from "./persistence";
+import {
+    DEFAULT_LOGS_DIR,
+    exportFileName,
+    loadPersisted,
+    parsePersisted,
+    parseProgressFile,
+    serializePersisted,
+} from "./persistence";
 import { emptyTrackerData } from "./tracker/types";
 import { defaultViews } from "./views/types";
 
@@ -12,10 +19,54 @@ const defaults = {
     views: defaultViews,
 };
 
-test("defaults when there is no file or it is broken", () => {
+// loadPersisted reads through the Tauri bridge: fake the command at its lowest level.
+const tauri = rs.hoisted(() => ({ stored: null as string | null | Error }));
+rs.mock("@tauri-apps/api/core", () => ({
+    invoke: async () => {
+        if (tauri.stored instanceof Error) throw tauri.stored;
+        return tauri.stored;
+    },
+}));
+rs.mock("@tauri-apps/api/path", () => ({ documentDir: async () => "", join: async () => "" }));
+
+beforeEach(() => {
+    tauri.stored = null;
+});
+
+test("defaults when there is no file or its fields are damaged", () => {
     expect(parsePersisted(null)).toEqual(defaults);
-    expect(parsePersisted("garbage")).toEqual(defaults);
     expect(parsePersisted('{"version":1,"settings":{"logsDir":42}}')).toEqual(defaults);
+});
+
+test("no file yet loads the defaults", async () => {
+    tauri.stored = null;
+    expect(await loadPersisted()).toEqual(defaults);
+});
+
+test("a progress file that can't be read is refused, never replaced by defaults", async () => {
+    for (const text of ["", "   \n", "garbage", "[]", "null", "42", '"x"']) {
+        tauri.stored = text;
+        await expect(loadPersisted()).rejects.toThrow(/progress\.json/);
+    }
+});
+
+test("a newer progress file is refused with the import's wording", async () => {
+    tauri.stored = '{"version":5,"settings":{"logsDir":"D:\\\\Logs"}}';
+    await expect(loadPersisted()).rejects.toThrow("Made by a newer version of the app (file version 5).");
+});
+
+test("a failed read is refused", async () => {
+    tauri.stored = new Error("disk error");
+    await expect(loadPersisted()).rejects.toThrow("disk error");
+});
+
+test("an object with damaged parts, or without a version, still loads", async () => {
+    tauri.stored = '{"settings":{"logsDir":"D:\\\\Logs"},"tracker":"x","fir":7,"views":[]}';
+    expect(await loadPersisted()).toEqual({ ...defaults, settings: { logsDir: "D:\\Logs", screenshotsDir: null } });
+    tauri.stored = "{}";
+    expect(await loadPersisted()).toEqual(defaults);
+    tauri.stored = '{"version":4,"tracker":{"ticked":["o1"]}}';
+    expect((await loadPersisted()).tracker.ticked).toEqual(["o1"]);
 });
 
 test("reads a version 1 file", () => {

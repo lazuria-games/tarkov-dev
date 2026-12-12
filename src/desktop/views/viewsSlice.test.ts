@@ -57,3 +57,9 @@ test("an unknown quest state or fir grouping falls back to the default", () => {
     expect(views.quests.state).toBe(defaultViews.quests.state);
     expect(views.fir).toEqual({ groupBy: defaultViews.fir.groupBy, collapsed: ["a"] });
 });
+
+test("names from Object.prototype are not valid groupings", () => {
+    expect(sanitizeViews({ quests: { groupBy: "constructor", state: "toString" } }).quests).toEqual(
+        defaultViews.quests,
+    );
+});

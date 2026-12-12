@@ -129,6 +129,8 @@ test("a change of view is saved with everything else", async () => {
     expect(file.fir.categories).toEqual(stored.fir.categories);
 });
 
+// Proves the canSave guard: the store here is already marked loaded, so only the app's own
+// "file not read yet" state holds the save back.
 test("nothing is saved before the progress file was read", async () => {
     let release: (text: string) => void = () => {};
     const slow = new Promise<string>((resolve) => (release = resolve));
@@ -171,4 +173,67 @@ test("replacing progress replaces the views too", async () => {
     // The backup of what was replaced still has the old views.
     expect(JSON.parse(exported[0]).views).toEqual(stored.views);
     await waitFor(() => expect(lastSaved().views).toEqual(replacement.views), { timeout: 3000 });
+});
+
+const unreadable: [string, string | Error][] = [
+    ["empty text", ""],
+    ["blank text", "  \n"],
+    ["invalid JSON", "garbage"],
+    ["a value that is not an object", "[]"],
+    ["a newer version", serializePersisted(stored).replace('"version": 4', '"version": 5')],
+    ["a failed read", new Error("access denied")],
+];
+
+for (const [name, content] of unreadable) {
+    test(`an unreadable progress file (${name}) is never overwritten`, async () => {
+        const original = tauri.invoke;
+        tauri.invoke = (command, args) => {
+            if (command !== "load_state") return original(command, args);
+            return content instanceof Error ? Promise.reject(content) : Promise.resolve(content);
+        };
+        render(
+            <Provider store={desktopStore}>
+                <MemoryRouter initialEntries={["/map/customs"]}>
+                    <DesktopApp />
+                </MemoryRouter>
+            </Provider>,
+        );
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toContain("Nothing will be saved until this is fixed");
+        expect(alert.textContent).toContain("progress.json.bak in the app's data folder");
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        expect(saved).toEqual([]);
+        act(() => {
+            desktopStore.dispatch(questViewChanged({ groupBy: "trader" }));
+        });
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        expect(saved).toEqual([]);
+        // Later log status updates don't replace the message.
+        expect(screen.getByRole("alert").textContent).toContain("Nothing will be saved");
+    });
+}
+
+test("replacing progress while saving is off says it is not saved", async () => {
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) => (command === "load_state" ? Promise.resolve("garbage") : original(command, args));
+    render(
+        <Provider store={desktopStore}>
+            <MemoryRouter initialEntries={["/map/customs"]}>
+                <DesktopApp />
+            </MemoryRouter>
+        </Provider>,
+    );
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
+    const input = (await screen.findByLabelText("Import progress file…")) as HTMLInputElement;
+    const text = serializePersisted(replacement);
+    const picked = Object.assign(new File([text], "progress.json"), { text: async () => text });
+    fireEvent.change(input, { target: { files: [picked] } });
+    expect((await screen.findByText(/^Replace all progress with this file\?/)).textContent).toContain(
+        "progress.json could not be read when the app started",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+    expect((await screen.findByText(/^Replaced, but not saved/)).textContent).toContain("not saved");
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(saved).toEqual([]);
 });

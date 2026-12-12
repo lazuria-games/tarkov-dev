@@ -65,6 +65,9 @@ export default function DesktopApp() {
     const [settingsLoaded, setSettingsLoaded] = useState(false);
     // False when progress.json could not be read: then nothing is saved over it.
     const [canSave, setCanSave] = useState(false);
+    // Why progress.json could not be used. Kept apart from the log status, which the log
+    // follower keeps replacing, so the player cannot miss that nothing is being saved.
+    const [loadError, setLoadError] = useState<string | null>(null);
     const reduxDispatch = useDispatch<DesktopDispatch>();
     const tracker = useSelector((root: DesktopRootState) => root.tracker);
     const fir = useSelector((root: DesktopRootState) => root.fir);
@@ -102,7 +105,16 @@ export default function DesktopApp() {
                     setCanSave(true);
                 }
             })
-            .catch((error) => dispatch({ type: "logStatus", status: { state: "error", message: String(error) } }))
+            .catch((error) => {
+                if (!cancelled) {
+                    const reason = error instanceof Error ? error.message : String(error);
+                    const sentence = /[.!?]$/.test(reason) ? reason : `${reason}.`;
+                    setLoadError(
+                        `Could not use progress.json: ${sentence} Nothing will be saved until this is fixed. ` +
+                            "The previous copy is progress.json.bak in the app's data folder.",
+                    );
+                }
+            })
             .finally(() => !cancelled && setSettingsLoaded(true));
         return () => {
             cancelled = true;
@@ -290,6 +302,11 @@ export default function DesktopApp() {
                     ⚙ Settings
                 </button>
             </div>
+            {loadError && (
+                <div className="desktop-status-problem" role="alert" style={{ padding: "4px 8px" }}>
+                    {loadError}
+                </div>
+            )}
             <Routes>
                 <Route
                     path="/map/:currentMap"

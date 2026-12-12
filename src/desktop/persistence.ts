@@ -89,8 +89,26 @@ export function parseProgressFile(text: string): PersistedFile {
     return parsePersisted(text);
 }
 
+// Only a missing file (null) means "start fresh". Text that can't be read, or that a newer app
+// wrote, throws: the caller must then never save, or the player's progress would be overwritten.
 export async function loadPersisted(): Promise<PersistedFile> {
-    return parsePersisted(await loadState());
+    const text = await loadState();
+    if (text === null) {
+        return parsePersisted(null);
+    }
+    let data: unknown;
+    try {
+        data = JSON.parse(text);
+    } catch {
+        throw new Error("progress.json is not valid JSON.");
+    }
+    if (!isPlainObject(data)) {
+        throw new Error("progress.json is not a progress file from this app.");
+    }
+    if (typeof data.version === "number" && data.version > FILE_VERSION) {
+        throw new Error(`Made by a newer version of the app (file version ${data.version}).`);
+    }
+    return parsePersisted(text);
 }
 
 export function savePersisted(file: PersistedFile): Promise<void> {
