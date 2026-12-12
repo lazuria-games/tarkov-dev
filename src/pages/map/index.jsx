@@ -354,6 +354,8 @@ function Map() {
     // Only the desktop app has a position slice; on the website this is undefined.
     const playerTrail = useSelector((state) => state.position?.trail);
     const hasPlayerTrail = useSelector((state) => state.position !== undefined);
+    // Quests the desktop player stars; undefined on the website.
+    const trackedQuests = useSelector((state) => state.tracker?.data.tracked);
     // if playerPosition is set, user already has used TarkovMonitor
     // so we can hide the TarkovMonitor link in the settings control
     const playerPositionUsedRef = useRef(!!playerPosition);
@@ -1724,8 +1726,13 @@ function Map() {
             if (hiddenTasks.includes(quest.id)) {
                 classes.push("hidden-task");
             }
+            if (trackedQuests?.includes(quest.id)) {
+                classes.push("tracked-quest-marker");
+            }
             return classes.join(" ");
         };
+        // Tracked quests get a bigger pin that stays above the others.
+        const isTracked = (quest) => !!trackedQuests?.includes(quest.id);
         for (const quest of quests) {
             for (const obj of quest.objectives) {
                 if (obj.possibleLocations) {
@@ -1743,8 +1750,8 @@ function Map() {
                             questSet.add(quest);
                             const questItemIcon = L.icon({
                                 iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/quest_item.png`,
-                                iconSize: [24, 24],
-                                popupAnchor: [0, -12],
+                                iconSize: isTracked(quest) ? [34, 34] : [24, 24],
+                                popupAnchor: isTracked(quest) ? [0, -17] : [0, -12],
                                 className: getMarkerClass(quest, obj),
                             });
                             const questItemMarker = L.marker(pos(position), {
@@ -1754,6 +1761,7 @@ function Map() {
                                 id: obj.questItem.id,
                                 questId: quest.id,
                                 riseOnHover: true,
+                                zIndexOffset: isTracked(quest) ? 500 : 0,
                             });
                             const popupContent = L.DomUtil.create("div");
                             const questLink = getReactLink(`/task/${quest.normalizedName}`, quest.name);
@@ -1788,8 +1796,8 @@ function Map() {
                         });
                         const zoneIcon = L.icon({
                             iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/quest_objective.png`,
-                            iconSize: [24, 24],
-                            popupAnchor: [0, -12],
+                            iconSize: isTracked(quest) ? [34, 34] : [24, 24],
+                            popupAnchor: isTracked(quest) ? [0, -17] : [0, -12],
                             className: getMarkerClass(quest, obj),
                         });
 
@@ -1803,6 +1811,7 @@ function Map() {
                             id: zone.id,
                             questId: quest.id,
                             riseOnHover: true,
+                            zIndexOffset: isTracked(quest) ? 500 : 0,
                         });
                         /*zoneMarker.on('click', (e) => {
                             rect._path.classList.toggle('not-shown');
@@ -1838,7 +1847,7 @@ function Map() {
         }
         refreshMapSearch();
         mapRef.current?.searchControl?.setTasks([...questSet].sort((a, b) => a.name.localeCompare(b.name)));
-    }, [mapData, quests, addLayer]);
+    }, [mapData, quests, trackedQuests, addLayer]);
 
     // for markers requiring game items
     useEffect(() => {
