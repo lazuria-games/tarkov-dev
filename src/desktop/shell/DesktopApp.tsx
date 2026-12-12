@@ -34,6 +34,7 @@ import { viewsLoaded } from "../views/viewsSlice";
 import { ScreenshotFollower } from "../position/screenshot-follower";
 import type { ScreenshotFile } from "../position/types";
 import { usePlayerPosition } from "../position/use-player-position";
+import { targetMapKey } from "../quests/quest-pins";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
 import { factionSet, logEventsReceived, pinsComputed, progressImported, trackerLoaded } from "../tracker/trackerSlice";
@@ -46,7 +47,7 @@ import { useBarHeight } from "./use-bar-height";
 import { useFollowRaid } from "./use-follow-raid";
 import "./desktop.css";
 
-const MapPage = React.lazy(() => import("../../pages/map/index.jsx"));
+const MapTab = React.lazy(() => import("../map/MapTab"));
 const QuestsPage = React.lazy(() => import("../quests/QuestsPage"));
 const FirPage = React.lazy(() => import("../fir/FirPage"));
 
@@ -75,6 +76,12 @@ function loadErrorText(error: unknown): string {
         );
     }
     return `progress.json could not be read: ${sentence(errorMessage(error))} Nothing will be saved. Try restarting the app.`;
+}
+
+// A text left in the router's state by the callbacks below. The state can be anything, or nothing.
+function stateText(state: unknown, field: "focusObjective" | "fromMap"): string | undefined {
+    const value = (state as Record<string, unknown> | null | undefined)?.[field];
+    return typeof value === "string" ? value : undefined;
 }
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
@@ -116,6 +123,25 @@ export default function DesktopApp() {
     const onMap = location.pathname.startsWith("/map/");
     const onQuests = location.pathname === "/quests";
     const onFir = location.pathname === "/fir";
+
+    // Going from a quest to its pins and back. Every navigation has a key of its own, so asking for
+    // the same objective again is a new request.
+    const focusObjective = stateText(location.state, "focusObjective");
+    const focus = useMemo(
+        () => (focusObjective === undefined ? null : { objectiveId: focusObjective, token: location.key }),
+        [focusObjective, location.key],
+    );
+    // navigate changes on every route change; these callbacks must not, or every quest row would render.
+    const navigateRef = useRef(navigate);
+    navigateRef.current = navigate;
+    const showPins = useCallback((mapKeys: string[], objectiveId: string) => {
+        void navigateRef.current(`/map/${targetMapKey(mapKeys, lastMapRef.current)}`, {
+            state: { focusObjective: objectiveId },
+        });
+    }, []);
+    const openQuest = useCallback((questId: string) => {
+        void navigateRef.current("/quests", { state: { fromMap: questId } });
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -332,7 +358,12 @@ export default function DesktopApp() {
                         path="/map/:currentMap"
                         element={
                             <Suspense fallback={<Loading />}>
-                                <MapPage />
+                                <MapTab
+                                    mapKey={currentMap}
+                                    focus={focus}
+                                    onShowPins={showPins}
+                                    onOpenQuest={openQuest}
+                                />
                             </Suspense>
                         }
                     />
@@ -340,7 +371,7 @@ export default function DesktopApp() {
                         path="/quests"
                         element={
                             <Suspense fallback={<Loading />}>
-                                <QuestsPage />
+                                <QuestsPage fromMap={stateText(location.state, "fromMap")} onShowPins={showPins} />
                             </Suspense>
                         }
                     />
@@ -352,7 +383,7 @@ export default function DesktopApp() {
                             </Suspense>
                         }
                     />
-                    {/* Also catches the map popups' quest links, which have no page in the app yet. */}
+                    {/* Also catches the links in the map's other popups, which have no page in the app. */}
                     <Route path="*" element={<Navigate to={`/map/${raid?.mapKey ?? FALLBACK_MAP}`} replace />} />
                 </Routes>
             </ErrorBoundary>

@@ -11,15 +11,25 @@ import { trackerLoaded } from "../tracker/trackerSlice";
 import { emptyTrackerData } from "../tracker/types";
 import { defaultViews } from "../views/types";
 import { questViewChanged, viewsLoaded } from "../views/viewsSlice";
+import type MapTab from "../map/MapTab";
+import type QuestsPage from "../quests/QuestsPage";
 import DesktopApp from "./DesktopApp";
 import * as actualQuests from "../../features/quests/index.js" with { rstest: "importActual" };
 import * as actualTraders from "../../features/traders/index.js" with { rstest: "importActual" };
+
+type MapTabProps = React.ComponentProps<typeof MapTab>;
+type QuestsPageProps = NonNullable<Parameters<typeof QuestsPage>[0]>;
 
 // The Tauri boundary is faked at `invoke`, so the app's own bridge and persistence code run for real.
 const tauri = rs.hoisted(() => ({
     invoke: undefined as unknown as (command: string, args?: Record<string, unknown>) => Promise<unknown>,
 }));
-const pages = rs.hoisted(() => ({ firError: null as Error | null }));
+const pages = rs.hoisted(() => ({
+    firError: null as Error | null,
+    // The props each page got, one entry per render.
+    map: [] as MapTabProps[],
+    quests: [] as QuestsPageProps[],
+}));
 rs.mock("@tauri-apps/api/core", () => ({
     invoke: (command: string, args?: Record<string, unknown>) => tauri.invoke(command, args),
 }));
@@ -28,8 +38,39 @@ rs.mock("@tauri-apps/api/path", () => ({
     join: async (...parts: string[]) => parts.join("\\"),
 }));
 // Pages and data hooks are not under test.
-rs.mock("../../pages/map/index.jsx", () => ({ default: () => null }));
-rs.mock("../quests/QuestsPage", () => ({ default: () => <p>Quests page</p> }));
+rs.mock("../map/MapTab", () => ({
+    default: (props: MapTabProps) => {
+        pages.map.push(props);
+        return (
+            <>
+                <p>{`Map ${props.mapKey}, looking at ${props.focus?.objectiveId ?? "nothing"}`}</p>
+                <button type="button" onClick={() => props.onOpenQuest("q7")}>
+                    Quest of the pin
+                </button>
+                <button type="button" onClick={() => props.onShowPins([props.mapKey], "o-panel")}>
+                    Pin in the panel
+                </button>
+            </>
+        );
+    },
+}));
+rs.mock("../quests/QuestsPage", () => ({
+    default: (props: QuestsPageProps) => {
+        pages.quests.push(props);
+        return (
+            <>
+                <p>Quests page</p>
+                <p>{`From the map: ${props.fromMap ?? "nothing"}`}</p>
+                <button type="button" onClick={() => props.onShowPins?.(["factory", "night-factory"], "o1")}>
+                    Pin on Factory
+                </button>
+                <button type="button" onClick={() => props.onShowPins?.(["woods"], "o2")}>
+                    Pin on Woods
+                </button>
+            </>
+        );
+    },
+}));
 rs.mock("../fir/FirPage", () => ({
     default: () => {
         if (pages.firError) throw pages.firError;
@@ -99,12 +140,14 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     pages.firError = null;
+    pages.map = [];
+    pages.quests = [];
 });
 
-async function renderApp() {
+async function renderApp(entry: string | { pathname: string; state: unknown } = "/map/customs") {
     render(
         <Provider store={desktopStore}>
-            <MemoryRouter initialEntries={["/map/customs"]}>
+            <MemoryRouter initialEntries={[entry]}>
                 <DesktopApp />
             </MemoryRouter>
         </Provider>,
@@ -328,4 +371,108 @@ test("the banner is part of the bar the map page measures", async () => {
     expect(bar?.contains(banner)).toBe(true);
     expect(bar?.contains(screen.getByRole("button", { name: "Map" }))).toBe(true);
     expect(document.documentElement.style.getPropertyValue("--desktop-bar-height")).not.toBe("");
+});
+
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const lastFocus = () => pages.map[pages.map.length - 1].focus;
+const mapShows = (key: string, objectiveId: string) => screen.findByText(`Map ${key}, looking at ${objectiveId}`);
+
+test("a quest's pin opens its map, keeping the variant last shown", async () => {
+    await renderApp("/map/night-factory");
+    await mapShows("night-factory", "nothing");
+    click("Quests");
+    await screen.findByText("Quests page");
+    click("Pin on Factory");
+    await mapShows("night-factory", "o1");
+    const first = lastFocus()?.token;
+
+    click("Quests");
+    await screen.findByText("Quests page");
+    click("Pin on Woods");
+    await mapShows("woods", "o2");
+    click("Quests");
+    await screen.findByText("Quests page");
+    click("Pin on Factory");
+    await mapShows("factory", "o1");
+    const second = lastFocus()?.token;
+    expect(first).toBeTruthy();
+    expect(second).not.toBe(first);
+
+    // The tab and the map list go there without a pin to look at.
+    click("Map");
+    await mapShows("factory", "nothing");
+});
+
+test("asking for the same pin again makes a new token on the same map", async () => {
+    await renderApp();
+    await mapShows("customs", "nothing");
+    click("Pin in the panel");
+    await mapShows("customs", "o-panel");
+    const first = lastFocus()?.token;
+    click("Pin in the panel");
+    await waitFor(() => expect(lastFocus()?.token).not.toBe(first));
+    expect(lastFocus()?.objectiveId).toBe("o-panel");
+});
+
+test("a pin's quest opens the Quests tab on it", async () => {
+    await renderApp();
+    await mapShows("customs", "nothing");
+    click("Quest of the pin");
+    expect(await screen.findByText("From the map: q7")).toBeTruthy();
+});
+
+test("the Quests tab button opens it without that quest", async () => {
+    await renderApp();
+    await mapShows("customs", "nothing");
+    click("Quest of the pin");
+    await screen.findByText("From the map: q7");
+    click("Quests");
+    expect(await screen.findByText("From the map: nothing")).toBeTruthy();
+});
+
+const strangeStates: unknown[] = [null, "text", 7, [], { focusObjective: 3, fromMap: {} }, { other: "x" }];
+
+for (const state of strangeStates) {
+    test(`router state that isn't the app's is ignored: ${JSON.stringify(state)}`, async () => {
+        await renderApp({ pathname: "/map/customs", state });
+        await mapShows("customs", "nothing");
+        cleanup();
+        await renderApp({ pathname: "/quests", state });
+        expect(await screen.findByText("From the map: nothing")).toBeTruthy();
+    });
+}
+
+test("a raid starting moves to its map and drops the pin being looked at", async () => {
+    const session = "log_2026.12.12_8-00-00_1.3.5.1.48982";
+    let log = "";
+    const original = tauri.invoke;
+    tauri.invoke = async (command, args) => {
+        const path = String(args?.path);
+        if (command === "list_dir" && path === "D:\\Logs") return [session];
+        if (command === "list_dir" && path.endsWith(session)) return [`${session.slice(4)} application_000.log`];
+        if (command === "read_appended") {
+            return { text: log.slice(Number(args?.offset)), nextOffset: log.length };
+        }
+        return original(command, args);
+    };
+    await renderApp();
+    await mapShows("customs", "nothing");
+    click("Pin in the panel");
+    await mapShows("customs", "o-panel");
+    log =
+        "2026-12-12 10:00:00.000|1.3.5.1.48982|Info|application|scene preset path:maps/woods_preset.bundle rcid=<x>\n";
+    expect(await screen.findByText("Map woods, looking at nothing", {}, { timeout: 4000 })).toBeTruthy();
+});
+test("the pages get the same callbacks on every render", async () => {
+    await renderApp();
+    await mapShows("customs", "nothing");
+    click("Pin in the panel");
+    await mapShows("customs", "o-panel");
+    click("Quests");
+    await screen.findByText("Quests page");
+    click("Map");
+    await mapShows("customs", "nothing");
+    expect(new Set(pages.map.map((props) => props.onShowPins)).size).toBe(1);
+    expect(new Set(pages.map.map((props) => props.onOpenQuest)).size).toBe(1);
+    expect(pages.quests[0].onShowPins).toBe(pages.map[0].onShowPins);
 });

@@ -53,6 +53,8 @@ declare module "leaflet" {
             eachLayer(callback: (layer: Layer) => void): this;
             // Leaflet's own state: an animated zoom is under way.
             _animatingZoom?: boolean;
+            // Set by the map page.
+            layerControl: { getContainer(): HTMLElement };
         }
 
         const SVG: new () => Layer;

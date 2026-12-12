@@ -1,3 +1,38 @@
+/* The panel and, in the rest of the row, the map. */
+.desktop-map {
+    display: flex;
+    align-items: flex-start;
+}
+
+.desktop-map-area {
+    position: relative; /* the message is placed in it */
+    flex: 1;
+    min-width: 0;
+}
+
+/* At the bottom of the map instead of the window; above Leaflet's controls (up to 1000). */
+.desktop-map-area .desktop-map-message {
+    position: absolute;
+    z-index: 1001;
+}
+
+/* Dark like the dialogs: the theme does that for MuiDialog only. */
+.desktop-map-message .MuiSnackbarContent-root {
+    color: var(--color-gold-one);
+    background-color: var(--color-gunmetal-dark);
+    border: 1px solid #444;
+}
+
+.desktop-map-undo {
+    height: auto;
+    padding: 4px 10px;
+    font-weight: bold;
+    color: #e5e200;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #444;
+}
+
 /* Beside the map, which takes the rest of the row. Scrolls on its own, and never sideways. */
 .desktop-panel {
     flex: 0 0 300px;
@@ -7,6 +42,7 @@
     overflow: hidden auto;
     overflow-wrap: anywhere;
     font-size: 14px;
+    color-scheme: dark; /* the scrollbar */
     background-color: var(--color-gunmetal-dark);
     border-right: 1px solid #333;
 }
