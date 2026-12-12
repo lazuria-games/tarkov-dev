@@ -1,0 +1,129 @@
+import { useMemo, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+
+import useMapsData from "../../features/maps/index.js";
+import useQuestsData from "../../features/quests/index.js";
+import { dataState, type FetchStatus } from "../fir/data-state";
+import { mapIndex } from "../quests/quest-maps";
+import Section from "../shell/Section";
+import type { DesktopDispatch, DesktopRootState } from "../store";
+import { selectTrackerView } from "../tracker/selectors";
+import { pinOverridesSet } from "../tracker/trackerSlice";
+import { mapViewChanged } from "../views/viewsSlice";
+import LayersHost from "./LayersHost";
+import { eyeChanges, mapQuestList, type PanelSourceQuest, type PinChange } from "./map-quests";
+import PanelQuest from "./PanelQuest";
+import "./map-panel.css";
+
+type Props = {
+    mapKey: string; // the shown map, a variant included
+    layers: HTMLElement | null; // the layer control's element
+    onShowPins: (objectiveId: string) => void;
+};
+
+const toggled = (keys: string[], key: string) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]);
+
+export default function MapPanel({ mapKey, layers, onShowPins }: Props) {
+    const dispatch = useDispatch<DesktopDispatch>();
+    const { data: quests, status: questsStatus } = useQuestsData() as {
+        data: PanelSourceQuest[];
+        status: FetchStatus;
+    };
+    const { data: maps, status: mapsStatus } = useMapsData() as {
+        data: { id: string; name: string; normalizedName: string }[];
+        status: FetchStatus;
+    };
+    const { statuses, shownObjectiveIds } = useSelector(selectTrackerView);
+    const data = useSelector((root: DesktopRootState) => root.tracker.data);
+    const { panelOpen, collapsed } = useSelector((root: DesktopRootState) => root.views.data.map);
+    // Kept here, so the open rows also survive closing the section or the panel.
+    const [openQuests, setOpenQuests] = useState<string[]>([]);
+
+    // Without the maps there is no telling which quests belong here, so both are needed.
+    const state = dataState([
+        { status: questsStatus, hasData: quests.length > 0 },
+        { status: mapsStatus, hasData: maps.length > 0 },
+    ]);
+    const mapLookup = useMemo(() => mapIndex(maps), [maps]);
+    // Undefined for a drawn map that the API doesn't list: such a map has no quests.
+    const mapId = maps.find((map) => map.normalizedName === mapKey)?.id;
+    const listed = useMemo(
+        () =>
+            mapId === undefined
+                ? []
+                : mapQuestList(quests, { mapId, maps: mapLookup, statuses, data, shownObjectiveIds }),
+        [quests, mapId, mapLookup, statuses, data, shownObjectiveIds],
+    );
+    const showAll = useMemo(() => eyeChanges(quests, listed, true, data), [quests, listed, data]);
+    const hideAll = useMemo(() => eyeChanges(quests, listed, false, data), [quests, listed, data]);
+
+    const allButton = (text: string, changes: PinChange[]) => (
+        <button
+            type="button"
+            className="desktop-panel-all"
+            disabled={changes.length === 0}
+            onClick={() => dispatch(pinOverridesSet(changes))}
+        >
+            {text}
+        </button>
+    );
+    const sectionProps = (key: string) => ({
+        collapsed: collapsed.includes(key),
+        onToggle: () => dispatch(mapViewChanged({ collapsed: toggled(collapsed, key) })),
+    });
+
+    return (
+        <aside className={`desktop-panel${panelOpen ? "" : " desktop-panel-closed"}`} aria-label="Map panel">
+            <button
+                type="button"
+                className="desktop-panel-icon"
+                aria-label={panelOpen ? "Hide panel" : "Show panel"}
+                onClick={() => dispatch(mapViewChanged({ panelOpen: !panelOpen }))}
+            >
+                {panelOpen ? "\u00AB" : "\u00BB"}
+            </button>
+            {panelOpen && (
+                <>
+                    <Section
+                        title={`Quests on ${mapLookup.get(mapId ?? "")?.name ?? mapKey}`}
+                        count={state === "ready" ? String(listed.length) : ""}
+                        {...sectionProps("quests")}
+                    >
+                        {state === "loading" && <div className="desktop-panel-note">Loading quests…</div>}
+                        {state === "failed" && <div className="desktop-panel-note">Could not load quests.</div>}
+                        {state === "ready" && listed.length === 0 && (
+                            <div className="desktop-panel-note">No active quests on this map.</div>
+                        )}
+                        {state === "ready" && listed.length > 0 && (
+                            <>
+                                <div className="desktop-panel-alls">
+                                    {allButton("Show all", showAll)}
+                                    {allButton("Hide all", hideAll)}
+                                </div>
+                                {listed.map((quest) => (
+                                    <PanelQuest
+                                        key={quest.id}
+                                        quest={quest}
+                                        open={openQuests.includes(quest.id)}
+                                        onToggle={() => setOpenQuests((ids) => toggled(ids, quest.id))}
+                                        onEye={() =>
+                                            dispatch(
+                                                pinOverridesSet(
+                                                    eyeChanges(quests, [quest], quest.pins !== "shown", data),
+                                                ),
+                                            )
+                                        }
+                                        onShowPins={onShowPins}
+                                    />
+                                ))}
+                            </>
+                        )}
+                    </Section>
+                    <Section title="Layers" count="" {...sectionProps("layers")}>
+                        {layers && <LayersHost element={layers} />}
+                    </Section>
+                </>
+            )}
+        </aside>
+    );
+}
