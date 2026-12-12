@@ -10,7 +10,9 @@ import {
     Typography,
 } from "@mui/material";
 
-import { DEFAULT_LOGS_DIR, type DesktopSettings } from "../persistence";
+import { parseHideoutViewerProgress } from "../fir/import";
+import type { BuiltLevels } from "../fir/types";
+import { DEFAULT_LOGS_DIR, type DesktopSettings, type PersistedFile, parseProgressFile } from "../persistence";
 import { parseQuestViewerProgress } from "../tracker/import";
 import { FACTIONS, type Faction, type ImportedProgress } from "../tracker/types";
 
@@ -21,15 +23,92 @@ type Props = {
     onClose: () => void;
     onSave: (settings: DesktopSettings, faction: Faction) => void;
     onImport: (progress: ImportedProgress) => void;
+    onImportHideout: (progress: { built: BuiltLevels; owned: Record<string, number> }) => void;
+    // Resolves to the path of the saved file.
+    onExport: () => Promise<string>;
+    onReplaceProgress: (file: PersistedFile) => void;
 };
 
-export default function SettingsDialog({ open, settings, faction, onClose, onSave, onImport }: Props) {
+type Message = { text: string; error: boolean };
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function MessageLine({ message }: { message: Message | null }) {
+    if (!message) {
+        return null;
+    }
+    return (
+        <Typography variant="body2" sx={{ mt: 1 }} color={message.error ? "error" : "text.secondary"} role="status">
+            {message.text}
+        </Typography>
+    );
+}
+
+export default function SettingsDialog({
+    open,
+    settings,
+    faction,
+    onClose,
+    onSave,
+    onImport,
+    onImportHideout,
+    onExport,
+    onReplaceProgress,
+}: Props) {
     // The parent mounts the dialog only while it is open, so these start from the saved values.
     const [logsDir, setLogsDir] = useState(settings.logsDir);
     const [chosenFaction, setChosenFaction] = useState<Faction>(faction);
-    const [importMessage, setImportMessage] = useState<{ text: string; error: boolean } | null>(null);
+    const [importMessage, setImportMessage] = useState<Message | null>(null);
+    const [hideoutMessage, setHideoutMessage] = useState<Message | null>(null);
+    const [exportMessage, setExportMessage] = useState<Message | null>(null);
+    const [progressMessage, setProgressMessage] = useState<Message | null>(null);
+    // A parsed progress file waiting for the player to confirm the replacement.
+    const [pendingFile, setPendingFile] = useState<PersistedFile | null>(null);
 
     const trimmed = logsDir.trim();
+
+    const importHideoutFile = async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) {
+            return;
+        }
+        try {
+            const progress = parseHideoutViewerProgress(await file.text());
+            onImportHideout(progress);
+            setHideoutMessage({
+                text: `Imported hideout progress: ${Object.keys(progress.built).length} stations built.`,
+                error: false,
+            });
+        } catch (error) {
+            setHideoutMessage({ text: errorText(error), error: true });
+        }
+    };
+
+    const exportClicked = async () => {
+        try {
+            const path = await onExport();
+            setExportMessage({ text: `Saved to ${path}.`, error: false });
+        } catch (error) {
+            setExportMessage({ text: `Export failed: ${errorText(error)}`, error: true });
+        }
+    };
+
+    const importProgressFile = async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) {
+            return;
+        }
+        try {
+            // Nothing changes yet: the player confirms the replacement first.
+            setPendingFile(parseProgressFile(await file.text()));
+            setProgressMessage(null);
+        } catch (error) {
+            setPendingFile(null);
+            setProgressMessage({ text: errorText(error), error: true });
+        }
+    };
 
     const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
@@ -77,15 +156,37 @@ export default function SettingsDialog({ open, settings, faction, onClose, onSav
                         Import Quest Viewer progress…
                         <input type="file" accept=".json,application/json" hidden onChange={importFile} />
                     </Button>
-                    {importMessage && (
-                        <Typography
-                            variant="body2"
-                            sx={{ mt: 1 }}
-                            color={importMessage.error ? "error" : "text.secondary"}
-                            role="status"
-                        >
-                            {importMessage.text}
-                        </Typography>
+                    <MessageLine message={importMessage} />
+                </div>
+                <div style={{ marginTop: 16 }}>
+                    <Button component="label" variant="outlined">
+                        Import Hideout Viewer progress…
+                        <input type="file" accept=".json,application/json" hidden onChange={importHideoutFile} />
+                    </Button>
+                    <MessageLine message={hideoutMessage} />
+                </div>
+                <div style={{ marginTop: 16 }}>
+                    <Button variant="outlined" onClick={exportClicked}>
+                        Export progress
+                    </Button>
+                    <MessageLine message={exportMessage} />
+                </div>
+                <div style={{ marginTop: 16 }}>
+                    <Button component="label" variant="outlined">
+                        Import progress file…
+                        <input type="file" accept=".json,application/json" hidden onChange={importProgressFile} />
+                    </Button>
+                    <MessageLine message={progressMessage} />
+                    {pendingFile && (
+                        <div role="status">
+                            <Typography variant="body2" sx={{ mt: 1 }}>
+                                {`Replace all progress with this file? It has ${pendingFile.tracker.events.length} log events, ${Object.keys(pendingFile.tracker.marks).length} quest marks and ${Object.keys(pendingFile.fir.built).length} built hideout stations.`}
+                            </Typography>
+                            <Button variant="contained" color="warning" onClick={() => onReplaceProgress(pendingFile)}>
+                                Replace
+                            </Button>{" "}
+                            <Button onClick={() => setPendingFile(null)}>Keep current</Button>
+                        </div>
                     )}
                 </div>
             </DialogContent>

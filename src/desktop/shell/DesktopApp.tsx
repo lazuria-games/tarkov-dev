@@ -10,9 +10,17 @@ import WindowFocusHandler from "../../modules/window-focus-handler.mjs";
 import { desktopReducer, initialDesktopState } from "../desktop-state";
 import { readQuestHistory } from "../game-files/log-history";
 import { LogFollower } from "../game-files/log-follower";
-import { listDir, readAppended, setReadRoots } from "../game-files/tauri-bridge";
+import { exportProgress, listDir, readAppended, setReadRoots } from "../game-files/tauri-bridge";
 import type { GameEvent, QuestEvent } from "../game-files/types";
-import { type DesktopSettings, loadPersisted, savePersisted } from "../persistence";
+import { firLoaded, hideoutImported } from "../fir/firSlice";
+import {
+    type DesktopSettings,
+    exportFileName,
+    loadPersisted,
+    type PersistedFile,
+    savePersisted,
+    serializePersisted,
+} from "../persistence";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
 import { factionSet, logEventsReceived, pinsComputed, progressImported, trackerLoaded } from "../tracker/trackerSlice";
@@ -43,6 +51,7 @@ export default function DesktopApp() {
     const [canSave, setCanSave] = useState(false);
     const reduxDispatch = useDispatch<DesktopDispatch>();
     const tracker = useSelector((root: DesktopRootState) => root.tracker);
+    const fir = useSelector((root: DesktopRootState) => root.fir);
     const view = useSelector(selectTrackerView);
     // Loads quests even while the map page isn't open; the tracker needs them. The quests
     // selector takes trader names from the traders data, which the map page doesn't load.
@@ -69,6 +78,7 @@ export default function DesktopApp() {
                 if (!cancelled) {
                     dispatch({ type: "settingsLoaded", settings: file.settings });
                     reduxDispatch(trackerLoaded(file.tracker));
+                    reduxDispatch(firLoaded(file.fir));
                     setCanSave(true);
                 }
             })
@@ -130,12 +140,13 @@ export default function DesktopApp() {
     // Write progress.json shortly after the last change, once it has been read.
     const settings = state.settings;
     const trackerData = tracker.data;
+    const firData = fir.data;
     useEffect(() => {
-        if (!canSave || !tracker.loaded) {
+        if (!canSave || !tracker.loaded || !fir.loaded) {
             return;
         }
         const timer = setTimeout(() => {
-            savePersisted({ settings, tracker: trackerData }).catch((error) =>
+            savePersisted({ settings, tracker: trackerData, fir: firData }).catch((error) =>
                 dispatch({
                     type: "logStatus",
                     status: { state: "error", message: `progress not saved: ${String(error)}` },
@@ -143,7 +154,7 @@ export default function DesktopApp() {
             );
         }, SAVE_DELAY_MS);
         return () => clearTimeout(timer);
-    }, [canSave, tracker.loaded, settings, trackerData]);
+    }, [canSave, tracker.loaded, fir.loaded, settings, trackerData, firData]);
 
     const questCounts = useMemo(() => {
         let accepted = 0;
@@ -163,6 +174,19 @@ export default function DesktopApp() {
         setSettingsOpen(false);
         dispatch({ type: "logsDirChanged", settings: next });
         reduxDispatch(factionSet(faction));
+    };
+
+    const exportCurrent = () =>
+        exportProgress(
+            exportFileName(new Date()),
+            serializePersisted({ settings, tracker: trackerData, fir: firData }),
+        );
+
+    const replaceProgress = (file: PersistedFile) => {
+        setSettingsOpen(false);
+        dispatch({ type: "logsDirChanged", settings: file.settings });
+        reduxDispatch(trackerLoaded(file.tracker));
+        reduxDispatch(firLoaded(file.fir));
     };
 
     return (
@@ -229,6 +253,9 @@ export default function DesktopApp() {
                     onClose={() => setSettingsOpen(false)}
                     onSave={saveSettings}
                     onImport={(progress) => reduxDispatch(progressImported(progress))}
+                    onImportHideout={(progress) => reduxDispatch(hideoutImported(progress))}
+                    onExport={exportCurrent}
+                    onReplaceProgress={replaceProgress}
                 />
             )}
         </>
