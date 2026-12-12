@@ -7,6 +7,7 @@ import {
     logEventsReceived,
     objectiveTicked,
     pinOverrideSet,
+    pinOverridesSet,
     questGroupCreated,
     questGroupDeleted,
     questGroupRenamed,
@@ -49,6 +50,21 @@ test("pinOverrideSet null removes it", () => {
     const hidden = trackerReducer(initial, pinOverrideSet({ id: "o1", value: "hidden" }));
     expect(hidden.data.pinOverrides).toEqual({ o1: "hidden" });
     expect(trackerReducer(hidden, pinOverrideSet({ id: "o1", value: null })).data.pinOverrides).toEqual({});
+});
+
+test("sets and removes several pin choices at once", () => {
+    const start = trackerReducer(
+        trackerReducer(initial, pinOverrideSet({ id: "a", value: "shown" })),
+        pinOverrideSet({ id: "b", value: "hidden" }),
+    );
+    const next = trackerReducer(
+        start,
+        pinOverridesSet([
+            { id: "a", value: null },
+            { id: "c", value: "hidden" },
+        ]),
+    );
+    expect(next.data.pinOverrides).toEqual({ b: "hidden", c: "hidden" });
 });
 
 test("trackerLoaded sets loaded", () => {

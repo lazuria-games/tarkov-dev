@@ -15,7 +15,9 @@ export type QuestView = {
 export type FirGroupBy = "category" | "custom" | "none";
 export type FirView = { groupBy: FirGroupBy; collapsed: string[] };
 
-export type Views = { quests: QuestView; fir: FirView };
+export type MapView = { panelOpen: boolean; collapsed: string[] }; // collapsed: panel section keys
+
+export type Views = { quests: QuestView; fir: FirView; map: MapView };
 export const defaultViews: Views = {
     quests: {
         groupBy: "map",
@@ -28,4 +30,5 @@ export const defaultViews: Views = {
         collapsed: [],
     },
     fir: { groupBy: "category", collapsed: [] },
+    map: { panelOpen: true, collapsed: [] },
 };

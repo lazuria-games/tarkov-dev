@@ -68,6 +68,15 @@ const trackerSlice = createSlice({
                 state.data.pinOverrides[id] = value;
             }
         },
+        pinOverridesSet(state, action: PayloadAction<{ id: string; value: PinOverride | null }[]>) {
+            for (const { id, value } of action.payload) {
+                if (value === null) {
+                    delete state.data.pinOverrides[id];
+                } else {
+                    state.data.pinOverrides[id] = value;
+                }
+            }
+        },
         questTracked(state, action: PayloadAction<{ questId: string; tracked: boolean }>) {
             const { questId, tracked } = action.payload;
             const rest = state.data.tracked.filter((id) => id !== questId);
@@ -104,6 +113,7 @@ export const {
     questMarked,
     objectiveTicked,
     pinOverrideSet,
+    pinOverridesSet,
     questTracked,
     questGroupCreated,
     questGroupRenamed,

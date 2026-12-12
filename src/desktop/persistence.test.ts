@@ -139,6 +139,7 @@ test("round trip", () => {
                 collapsed: ["map:woods"],
             },
             fir: { groupBy: "custom" as const, collapsed: ["cat:keys"] },
+            map: { panelOpen: false, collapsed: ["layers"] },
         },
     };
     expect(parsePersisted(serializePersisted(file))).toEqual(file);
@@ -152,6 +153,17 @@ test("file format", () => {
         fir: emptyFirData,
         views: defaultViews,
     });
+});
+
+test("a version 4 file from before the map panel keeps everything", () => {
+    const views = { quests: { ...defaultViews.quests, groupBy: "trader" }, fir: { groupBy: "none", collapsed: ["a"] } };
+    const loaded = parsePersisted(JSON.stringify({ version: 4, settings: {}, views }));
+    expect(loaded.views).toEqual({ ...defaultViews, ...views, map: { panelOpen: true, collapsed: [] } });
+});
+
+test("a closed map panel survives saving", () => {
+    const file = { ...defaults, views: { ...defaultViews, map: { panelOpen: false, collapsed: [] } } };
+    expect(parsePersisted(serializePersisted(file)).views.map.panelOpen).toBe(false);
 });
 
 test("default logs folder", () => {

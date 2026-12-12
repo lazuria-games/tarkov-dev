@@ -1,8 +1,8 @@
 import type { QuestStatus, TrackerData, TrackerQuest } from "./types";
 
-// The objectives that get a pin on the map. An objective's own override wins, then its
-// quest's override, then the automatic rule: shown while the quest is accepted (or ready to
-// turn in) and the objective isn't ticked.
+// The objectives that get a pin on the map, in this order: the objective's own override; a ticked
+// objective is not shown (so a quest set to "Show" shows only its unticked objectives); the
+// quest's override; the automatic rule: shown while the quest is accepted (or ready to turn in).
 export function shownObjectiveIds(
     quests: TrackerQuest[],
     statuses: Map<string, QuestStatus>,
@@ -14,8 +14,16 @@ export function shownObjectiveIds(
         const state = statuses.get(quest.id)?.state;
         const questActive = state === "accepted" || state === "readyToTurnIn";
         for (const objective of quest.objectives) {
-            const override = data.pinOverrides[objective.id] ?? data.pinOverrides[quest.id];
-            const visible = override ? override === "shown" : questActive && !ticked.has(objective.id);
+            const own = data.pinOverrides[objective.id];
+            let visible: boolean;
+            if (own) {
+                visible = own === "shown";
+            } else if (ticked.has(objective.id)) {
+                visible = false;
+            } else {
+                const override = data.pinOverrides[quest.id];
+                visible = override ? override === "shown" : questActive;
+            }
             if (visible) {
                 shown.push(objective.id);
             }

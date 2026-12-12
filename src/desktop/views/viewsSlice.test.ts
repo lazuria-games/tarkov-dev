@@ -1,7 +1,7 @@
 import { expect, test } from "@rstest/core";
 
 import { sanitizeViews } from "./sanitize";
-import { firViewChanged, questViewChanged, viewsLoaded, viewsReducer } from "./viewsSlice";
+import { firViewChanged, mapViewChanged, questViewChanged, viewsLoaded, viewsReducer } from "./viewsSlice";
 import { defaultViews } from "./types";
 
 const start = viewsReducer(undefined, viewsLoaded(defaultViews));
@@ -18,6 +18,24 @@ test("changes only the given fields", () => {
     const fir = viewsReducer(next, firViewChanged({ collapsed: ["cat:keys"] }));
     expect(fir.data.fir).toEqual({ groupBy: "category", collapsed: ["cat:keys"] });
     expect(fir.data.quests.groupBy).toBe("trader");
+});
+
+test("changing the map view leaves the other views alone", () => {
+    const quests = viewsReducer(start, questViewChanged({ groupBy: "trader" }));
+    const next = viewsReducer(quests, mapViewChanged({ panelOpen: false }));
+    expect(next.data.map).toEqual({ panelOpen: false, collapsed: [] });
+    expect(next.data.quests).toEqual(quests.data.quests);
+    expect(next.data.fir).toEqual(quests.data.fir);
+});
+
+test("a missing or malformed map view gives the default", () => {
+    expect(sanitizeViews({}).map).toEqual({ panelOpen: true, collapsed: [] });
+    expect(sanitizeViews({ map: 3 }).map).toEqual({ panelOpen: true, collapsed: [] });
+    expect(sanitizeViews({ map: { panelOpen: "no", collapsed: "x" } }).map).toEqual({ panelOpen: true, collapsed: [] });
+    expect(sanitizeViews({ map: { panelOpen: false, collapsed: ["layers", 1] } }).map).toEqual({
+        panelOpen: false,
+        collapsed: ["layers"],
+    });
 });
 
 test("falls back field by field", () => {
@@ -47,6 +65,7 @@ test("keeps valid fields and any non-empty filter string", () => {
             firOnly: true,
         },
         fir: { groupBy: "custom", collapsed: ["a"] },
+        map: defaultViews.map,
     });
     expect(sanitizeViews({ quests: { map: "" } }).quests.map).toBe("all");
     expect(sanitizeViews(undefined)).toEqual(defaultViews);

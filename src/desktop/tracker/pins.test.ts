@@ -39,6 +39,11 @@ test("objective override beats quest override", () => {
     expect(shownObjectiveIds([C], statusesWith("turnedIn"), tracker)).toEqual(["c2"]);
 });
 
+test("a ticked objective leaves even when its quest is shown by hand", () => {
+    const tracker = data({ ticked: ["c1"], pinOverrides: { C: "shown" } });
+    expect(shownObjectiveIds([C], statusesWith("turnedIn"), tracker)).toEqual(["c2"]);
+});
+
 test("objective override shows a ticked objective", () => {
     const tracker = data({ ticked: ["c1"], pinOverrides: { c1: "shown" } });
     expect(shownObjectiveIds([C], statusesWith("accepted"), tracker)).toEqual(["c1", "c2"]);

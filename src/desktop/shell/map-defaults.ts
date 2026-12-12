@@ -1,18 +1,19 @@
-// The map page keeps its settings in localStorage under this key. The app turns the "only active
-// tasks" view on once, so the map shows only the tracker's pins; the player's other map settings are
-// kept, and so is a later choice to turn it off.
+// The map page keeps its settings in localStorage under this key. At every start the app sets what its
+// panel relies on: the layer control is always expanded and the Task Filter's leftovers are cleared
+// (the panel's eyes replace it). "Only active tasks" is turned on once, so the map shows only the
+// tracker's pins; the player's other map settings are kept, and so is a later choice to turn it off.
 const KEY = "savedMapSettings";
 // Set after the one-time switch.
 const SEEDED_KEY = "desktopOnlyActiveSeeded";
 
-// The map page's own defaults (src/pages/map/index.jsx), with only-active turned on.
+// The map page's own defaults (src/pages/map/index.jsx), with only-active turned on and the layer control expanded.
 const APP_DEFAULTS = {
     style: "svg",
     hiddenGroups: [],
     hiddenLayers: [],
     collapsedGroups: [],
     showOnlyActiveTasks: true,
-    expandMapLegend: false,
+    expandMapLegend: true,
     expandSearch: false,
     alwaysShowSnipers: true,
     alwaysShowExtracts: false,
@@ -32,11 +33,11 @@ const readSettings = (storage: Storage): Record<string, unknown> | null => {
 };
 
 export function seedMapSettings(storage: Storage): void {
-    if (storage.getItem(SEEDED_KEY) !== null) {
-        return;
-    }
     const existing = readSettings(storage);
-    const next = existing ? { ...existing, showOnlyActiveTasks: true } : APP_DEFAULTS;
+    const first = storage.getItem(SEEDED_KEY) === null;
+    const next = existing
+        ? { ...existing, expandMapLegend: true, hiddenTasks: [], ...(first ? { showOnlyActiveTasks: true } : {}) }
+        : APP_DEFAULTS;
     storage.setItem(KEY, JSON.stringify(next));
     storage.setItem(SEEDED_KEY, "1");
 }

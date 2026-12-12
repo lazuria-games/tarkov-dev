@@ -1,6 +1,14 @@
 import { isPlainObject } from "../tracker/import";
 import type { QuestFilter } from "../quests/quest-list";
-import { defaultViews, type FirGroupBy, type FirView, type QuestGroupBy, type QuestView, type Views } from "./types";
+import {
+    defaultViews,
+    type FirGroupBy,
+    type FirView,
+    type MapView,
+    type QuestGroupBy,
+    type QuestView,
+    type Views,
+} from "./types";
 
 // Records, not lists: adding a value to a type makes these fail to compile until it is listed here.
 const QUEST_GROUP_BY: Record<QuestGroupBy, true> = { map: true, trader: true, group: true, none: true };
@@ -29,6 +37,7 @@ export function sanitizeViews(raw: unknown): Views {
     const root = isPlainObject(raw) ? raw : {};
     const quests = isPlainObject(root.quests) ? root.quests : {};
     const fir = isPlainObject(root.fir) ? root.fir : {};
+    const map = isPlainObject(root.map) ? root.map : {};
     const q = defaultViews.quests;
     const questView: QuestView = {
         groupBy: oneOf(QUEST_GROUP_BY, quests.groupBy, q.groupBy),
@@ -44,5 +53,9 @@ export function sanitizeViews(raw: unknown): Views {
         groupBy: oneOf(FIR_GROUP_BY, fir.groupBy, defaultViews.fir.groupBy),
         collapsed: strings(fir.collapsed),
     };
-    return { quests: questView, fir: firView };
+    const mapView: MapView = {
+        panelOpen: typeof map.panelOpen === "boolean" ? map.panelOpen : defaultViews.map.panelOpen,
+        collapsed: strings(map.collapsed),
+    };
+    return { quests: questView, fir: firView, map: mapView };
 }

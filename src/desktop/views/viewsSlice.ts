@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { defaultViews, type FirView, type QuestView, type Views } from "./types";
+import { defaultViews, type FirView, type MapView, type QuestView, type Views } from "./types";
 
 export type ViewsSliceState = {
     data: Views;
@@ -24,8 +24,11 @@ const viewsSlice = createSlice({
         firViewChanged(state, action: PayloadAction<Partial<FirView>>) {
             state.data.fir = { ...state.data.fir, ...action.payload };
         },
+        mapViewChanged(state, action: PayloadAction<Partial<MapView>>) {
+            state.data.map = { ...state.data.map, ...action.payload };
+        },
     },
 });
 
 export const viewsReducer = viewsSlice.reducer;
-export const { viewsLoaded, questViewChanged, firViewChanged } = viewsSlice.actions;
+export const { viewsLoaded, questViewChanged, firViewChanged, mapViewChanged } = viewsSlice.actions;

@@ -52,6 +52,7 @@ const stored: PersistedFile = {
     views: {
         quests: { ...defaultViews.quests, groupBy: "group", map: "customs", collapsed: ["map:woods"] },
         fir: { groupBy: "custom", collapsed: ["cat:keys"] },
+        map: { panelOpen: false, collapsed: ["layers"] },
     },
 };
 const replacement: PersistedFile = {
@@ -60,6 +61,7 @@ const replacement: PersistedFile = {
     views: {
         quests: { ...defaultViews.quests, groupBy: "trader", trader: "t1" },
         fir: { groupBy: "none", collapsed: [] },
+        map: { panelOpen: true, collapsed: [] },
     },
 };
 
