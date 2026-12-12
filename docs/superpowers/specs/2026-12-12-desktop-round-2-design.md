@@ -1,6 +1,6 @@
 # Desktop companion, round 2: design
 
-Date: 2026-12-12 · Status: roadmap, Stage 1 and Stage 2 approved by the player 2026-12-12 · Branch `feat/desktop-companion`
+Date: 2026-12-12 · Status: roadmap, Stage 1 and Stage 2 approved by the player 2026-12-12; Stage 3 waits for approval · Branch `feat/desktop-companion`
 
 Builds on `2026-12-11-desktop-companion-design.md`. Its goals, non-goals and anti-goals still hold.
 
@@ -196,3 +196,156 @@ still decided by the quest's state and the pin overrides.
 - A screenshot taken while looking at a pin moves the map to the player and keeps the pin.
 - "Marked as done" stays 6 seconds even while the game is in front. It isn't visible in full screen; the tick can
   be taken back in the panel.
+
+## Stage 3: notes and photos
+
+### Goals
+
+- Open a quest's page on the official wiki from the Quests tab.
+- Keep markdown notes on a quest.
+- Keep photos on a quest, on its objectives and on any pin of the map, pasted with Ctrl+V or given by address.
+- See a pin's photo by pointing at the pin.
+- Take everything to another computer in one file.
+
+### Non-goals
+
+- Notes or captions on pins and photos, photo editing, moving a photo to another pin.
+- Own pins (Stage 5). They will use the photos made here.
+- Adding photos from the map panel. It stays a short list.
+- Reading the game's Screenshots folder. Its images are still never opened.
+- Any change to the website's map, as in Stage 2.
+
+### What was checked (2026-12-12)
+
+- All 502 quests have a `wikiLink`.
+- Photos on the wiki's image server load and can be copied from `http://localhost:1420`: 0.26 to 0.52 MB each,
+  served as WebP. Not yet tried in the app's own window, whose address is another one: **try it first**.
+- A thumbnail's address on the wiki is the full photo's plus `/scale-to-width-down/<n>`.
+- Spawns, containers, loose loot, stationary guns and BTR stops have no id. Extracts, locks and switches
+  have one, but it differs between variants of a map (Factory and Night Factory), while their positions match.
+- Transits, stationary guns, BTR stops and the extracts without a switch or a required item have no popup today.
+
+### Approaches considered
+
+| | How | Trade-off |
+|---|---|---|
+| **A. A folder of the app (chosen)** | One file per photo; the export is a `.zip` with the progress and the photos | The progress file stays small; needs a new export format |
+| B. Inside `progress.json` | Photos as text in the file | Still one file, but about 25 MB written again after every click with 50 photos |
+| C. A folder, not exported | As A, with today's export | Simplest; the photos are lost with the computer |
+
+### Quests tab
+
+```
+▾ ★ Shooting Cans          Accepted · log      [Wiki ↗]
+  ☐ Locate the weapon…     📍 Ground Zero    [+ Photo]
+     [photo] [photo]
+  Notes                                        [Edit]
+     Bring the **key** from the room…
+  Photos   [photo] [photo]                   [+ Photo]
+```
+
+- **Wiki ↗** opens the quest's page in the player's own browser. It doesn't open or close the row.
+- **Notes:** "Add note" when empty, otherwise the formatted text and "Edit". Editing is a plain text box with
+  "Done". What is typed is saved as it is typed, so closing the row loses nothing. An emptied note is removed.
+- **Markdown:** headings, lists, checklists (read-only), tables, bold, links, code, and images by address. HTML is
+  shown as plain text. Links open in the browser and only `http` and `https` ones work.
+
+### Adding and seeing photos
+
+- **+ Photo** opens a one-line field in place, already focused: "Paste an image or its address". Pasting an image
+  adds it at once. An address is added when pasted, or with Enter. Esc closes the field. It stays open after a photo,
+  so several can follow.
+- While a photo is being added its place shows "Adding…". A failure keeps the field open with the reason: "This
+  address is not an image. On the wiki, open the photo and copy the image's address.", or "The photo could not be
+  saved: …".
+- Photos show as thumbnails. A click shows the photo large over the app, with arrows between the photos of that
+  place; Esc or a click outside closes it.
+- Each thumbnail has "Remove photo". The photo goes at once and "Photo removed" with Undo shows for 6 seconds.
+
+### Photos on the map
+
+```
+Shooting Cans
+- Locate the weapon…
+☐ Done
+[photo] [photo]   [+ Photo]
+```
+
+- **Every pin takes photos**, including the ones without a popup today: transits, stationary guns, BTR stops and
+  simple extracts get a small one with their name and the photos. What a click did before (an outline that stays)
+  still happens. The player's own arrow and the place names on the map aren't pins.
+- **Pointing at a pin** shows its first photo beside it, up to 320 px wide, with "+2" when there are more. Not while that
+  pin's popup is open.
+- Pins with photos have a light blue ring, so the player knows where to point. The ring also shows on pins gone to with 📍.
+- **Quest pins:** a photo added in a pin's popup belongs to that pin: the objective may have twelve others. It also shows
+  under the objective in the Quests tab. A photo added there shows on every pin of the objective.
+- Adding or removing a photo keeps the popup open and the map where it is.
+
+### What a photo belongs to
+
+| Place | Recognized by |
+|---|---|
+| A quest | quest id |
+| An objective | objective id |
+| One pin of an objective | objective id, map and position |
+| Any other pin | map, kind of pin (the layer it is on) and position |
+
+- Positions are compared to the centimeter. Variants count as one map, so a photo from Factory shows on Night Factory
+  when the pin stands in the same spot.
+- Pins of the same kind on the very same spot share their photos: they can't be told apart on the map either. All loose
+  loot counts as one kind, whatever categories the spot is listed under.
+- When a pin is no longer in the game's data, its photos move to **Settings → Photos without a place (N)**, with the name
+  the place had, to look at or remove. They return by themselves if the place comes back. A photo of one objective's lost
+  pin isn't in that list: it still shows under the objective. The same goes for quests and objectives that are gone. Nothing
+  counts as gone while the data hasn't loaded.
+
+### Keeping the photos
+
+- Files go to `photos` in the app's data folder, next to `progress.json`. Never to a game folder.
+- A photo is saved as WebP, at most 2560 px on its longest side. A smaller WebP keeps its own bytes. An animation
+  keeps its first frame. Anything over 50 MB is refused.
+- A photo given by address is copied to the folder. A wiki thumbnail's address is turned into the full photo's. When the site
+  shows the image but doesn't let it be copied, the app keeps the address alone and marks the photo "online only".
+- The file is written before the photo is listed, so the progress never names a file that isn't there.
+- Removing a photo takes it off the list. The files that neither `progress.json` nor `progress.json.bak` lists are deleted
+  when the app starts, and only when the progress could be read.
+- A photo whose file is missing shows "Photo not found" and can be removed.
+- While `progress.json` couldn't be read, nothing is saved, so "+ Photo" is off and says why.
+- When the clipboard has both an image and text, as after "Copy image" in a browser, the image is used.
+
+### Progress file, export and import
+
+- The progress file goes to version 5, with two new parts: the notes by quest, and the list of photos (id, place,
+  the place's name, the address when it came from one, when it was added). A file without them has none.
+- The first time, the version 4 file is kept as `progress.v4.json`. The Stage 2 app refuses a version 5 file and
+  saves nothing over it.
+- **Export** writes `tarkov-companion-progress-YYYY-MM-DD.zip` to Downloads: `progress.json` plus `photos/`. It never
+  overwrites, as today. A missing photo file doesn't stop it; the message says how many were missing.
+- **Import** takes the `.zip` and the older `.json` files. As today, it says what the file has, now with notes and photos,
+  and exports a backup first. A `.json` brings no photos, and the message says so.
+- From a `.zip` only `progress.json` and photos with the app's own names are read; anything else in it is ignored. The photos are
+  in place before the progress is replaced. If any step fails, nothing is replaced.
+
+### New components
+
+- `react-markdown` with `remark-gfm` (MIT): shows the notes. Chosen over `marked`, which needs a second library to be safe.
+- `tauri-plugin-opener`: opens the browser, `http` and `https` addresses only.
+- The Rust `zip` crate: writes and reads the export.
+
+All three are used by the app alone and must not end up in the website's build.
+
+### Limits for the builder
+
+- The window may read image files from the `photos` folder only.
+- Commands that take a photo's name accept the app's own names only, never a path.
+- The app asks only the site of the address given, without telling it which page asked.
+- The map page draws everything again when its `companion` object or the quests change, which closes the popup. Photos
+  must reach the map some other way.
+- Notes and photos must not slow the lists: rows still render only when their own quest changes.
+
+### Calls made by the builder (correct if wrong)
+
+- The blue ring on pins with photos, "online only", "Photos without a place" and `progress.v4.json`.
+- A photo added on one pin of an objective shows on that pin only, not on all of them.
+- Photos keep the order they were added in.
+- Full screen shows the popups and the photo beside the pin, but not the large view or the Undo message.
