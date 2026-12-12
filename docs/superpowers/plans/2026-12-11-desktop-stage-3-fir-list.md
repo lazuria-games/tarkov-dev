@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The desktop app gets a "FIR items" tab. It lists every found-in-raid item still needed for quests and the hideout, with have / need and a breakdown by source. The player marks built hideout levels there, and can import the old viewers' progress or export and import the whole progress file.
+**Goal:** The desktop app gets a "FIR items" tab. It lists every found-in-raid item still needed for quests and the hideout, with have / need and a breakdown by source. A toggle adds non-FIR needs on their own rows. The player marks built hideout levels there, and can import the old viewers' progress or export and import the whole progress file.
 
 **Architecture:** Two pure modules hold the logic, ported from `_MINION/databuilder/hideout_viewer.js` and `quest_viewer.js`. `fir/hideout.ts` handles built levels and the prerequisite cascade. `fir/needs.ts` turns the store's quests, hideout stations, items and the Stage 2 quest statuses into item rows. A `fir` Redux slice holds built levels, owned counts and one UI choice. It is saved in `progress.json` version 3, next to the tracker. A new Rust command writes an export copy to the Downloads folder.
 
@@ -16,14 +16,17 @@
 - Game mode is fixed to `pve`. Data comes only from the fork's data layer: the store's `quests`, `hideout` and `items` slices.
 - Never write anything in the game's folders. The export goes to the user's Downloads folder only.
 - No changes to existing fork files outside `src/desktop/` and `src-tauri/`.
-- A non-FIR item never counts toward an FIR need. Non-FIR hideout needs have their own rows and are never summed with FIR ones.
+- A non-FIR item never counts toward an FIR need. Non-FIR needs, from quests and from the hideout, have their own rows and are never summed with FIR ones.
 - Never lose the player's built levels, owned counts or tracker data. Every import says what it read, or shows the error and changes nothing.
 - Tests: `pnpm exec rstest run src/desktop`. Rust: `export PATH="$(cygpath -u "$USERPROFILE")/.cargo/bin:$PATH" && cargo test --manifest-path src-tauri/Cargo.toml`.
 
 ## Calls made in this plan (the spec left them to the builder)
 
 - **Which quests count:** the player's faction (or `Any`), and any state except turned in **and failed**. The spec says "not turned in". A failed quest can't take a delivery, and `quest_viewer.js` leaves it out too.
-- **Quest deliveries:** only `giveItem` objectives with `foundInRaid: true`. Non-FIR quest deliveries are never listed: the spec's toggle covers only the hideout's non-FIR needs. Money (RUB, EUR, USD) is never listed.
+- **Quest deliveries:** `giveItem` objectives only.
+  - FIR ones (`foundInRaid: true`) go to FIR rows.
+  - Non-FIR ones go to non-FIR rows, which the toggle shows together with the hideout's non-FIR needs. This is the player's change of 2026-12-11; the spec was updated to match.
+  - Paired `findItem` objectives, quest items and money (RUB, EUR, USD) are never listed.
 - **Owned counts:** a single map, keyed by quest objective id or hideout requirement id. These are the same keys the viewers use, so their exports drop straight in. A count above its need is stored as it is and capped when shown, so a data change never loses it.
 - **Quest Viewer owned counts:** an import from now on copies them into the FIR owned map. A version 2 file that already has `tracker.imported.owned` gets those counts copied once, when it is read.
 - **Hideout Viewer import:** it replaces the built levels and merges its owned counts.
@@ -31,13 +34,23 @@
 - **Whole-file import:** it asks first, saying what the file holds. Then it replaces settings, tracker and FIR data, and closes the dialog.
 - **Export:** the Rust command `export_progress` writes `tarkov-companion-progress-YYYY-MM-DD.json` to Downloads. If that name exists it adds ` (2)`, ` (3)` and so on, and never overwrites. This avoids adding the dialog plugin.
 
+## Running tasks in parallel (the player asked for parallel agents)
+
+Every task in a wave touches its own files only, so the agents of a wave can run at the same time in one checkout. Agents never commit: the controller commits each task's files by explicit path, one task at a time.
+
+- **Before wave 1:** the controller writes `src/desktop/fir/types.ts` exactly as in "Shared types" below, and commits it. Every task imports from it, and no task changes it.
+- **Wave 1 (parallel):** Tasks 1, 2, 3 and 4.
+- **Wave 2 (parallel), after wave 1 is committed:** Tasks 5 and 6.
+- **Then:** Task 7 (tab and route), then Task 8 (checks in the running app).
+- Each agent runs only its own test files. The controller runs the full suite, `tsc` and `eslint` after each wave.
+
 ## Review Focus
 
-1. **The same item needed FIR by one hideout level and non-FIR by another, with the toggle on:** two separate rows, and the FIR row's need counts only FIR requests. *(Task 2 test `non-FIR hideout needs get their own rows`)*
+1. **The same item needed FIR by one source and non-FIR by another, with the toggle on:** two separate rows, and the FIR row's need counts only FIR sources. *(Task 2 test `non-FIR needs get their own rows`)*
 2. **An owned count larger than its need** (data changed, or an older import): `have` is capped at that source's need, and the stored count is not cut down. *(Task 2 test `caps owned at each source's need`; Task 3 test `keeps owned counts above any need`)*
 3. **Lowering a station after a cascade:** the other stations stay built, and the un-built level's rows come back with their owned counts. *(Task 1 test `lowering touches no other station`; Task 2 test `built levels drop out and come back with their owned counts`)*
 4. **A Stage 2 file (`version: 2`) that holds Quest Viewer owned counts:** they show up in the FIR list. *(Task 3 test `copies a version 2 file's imported owned counts`)*
-5. **Importing a damaged file, another tool's file, or one from a newer app:** an error is shown and nothing is replaced. *(Task 4 tests `rejects a file that isn't the app's`, `rejects a newer version`)*
+5. **Importing a damaged file, another tool's file, or one from a newer app:** an error is shown and nothing is replaced. *(Task 3 tests `rejects a file that isn't the app's`, `rejects a newer version`)*
 
 ---
 
@@ -45,50 +58,101 @@
 
 ```
 src/desktop/fir/
-├─ types.ts          FirData, emptyFirData, FirQuest, FirStation, FirItem, FirRow, FirSource
-├─ hideout.ts        STASH_ID, builtLevel(), setBuiltLevel()
-├─ needs.ts          firRows(), clampOwned(), MONEY_IDS
-├─ import.ts         parseHideoutViewerProgress()
-├─ sanitize.ts       sanitizeFirData()
-├─ firSlice.ts       Redux slice `fir`
-├─ FirPage.tsx       FIR items tab: Items view + Hideout view
-└─ fir.css
-src/desktop/persistence.ts       version 3 file: { settings, tracker, fir }; parseProgressFile(); exportFileName()
-src/desktop/store.ts             + fir reducer
-src/desktop/game-files/tauri-bridge.ts   + exportProgress()
-src/desktop/shell/DesktopApp.tsx         FIR tab, route, load/save fir, export/replace handlers
-src/desktop/shell/SettingsDialog.tsx     Hideout Viewer import, Export, Import progress file
-src-tauri/src/state_file.rs, lib.rs      export_progress command
+├─ types.ts          shared types (controller, before wave 1)
+├─ hideout.ts        STASH_ID, builtLevel(), setBuiltLevel()                 Task 1
+├─ needs.ts          firRows(), clampOwned(), MONEY_IDS                      Task 2
+├─ import.ts         parseHideoutViewerProgress()                            Task 3
+├─ sanitize.ts       sanitizeFirData()                                       Task 3
+├─ firSlice.ts       Redux slice `fir`                                       Task 3
+├─ FirPage.tsx       FIR items tab: Items view + Hideout view                Task 6
+└─ fir.css                                                                   Task 6
+src/desktop/persistence.ts       version 3 file, parseProgressFile(), exportFileName()   Task 3
+src/desktop/store.ts             + fir reducer                                            Task 3
+src-tauri/src/state_file.rs, lib.rs      export_progress command                          Task 4
+src/desktop/game-files/tauri-bridge.ts   + exportProgress()                               Task 4
+src/desktop/shell/DesktopApp.tsx         load/save fir, export/replace handlers (Task 5); tab and route (Task 7)
+src/desktop/shell/SettingsDialog.tsx     Hideout Viewer import, Export, Import progress file (Task 5)
+src/desktop/shell/desktop.css            tab styles if needed (Task 7)
+```
+
+## Shared types (`src/desktop/fir/types.ts`, written by the controller)
+
+```ts
+// The fields read from the store's hideout stations. The fork's hideout fetch turns each
+// requirement's `attributes` into a list of { name, value }.
+export type FirStation = {
+    id: string;
+    name: string;
+    levels: {
+        level: number;
+        itemRequirements: { id: string; item: { id: string }; count: number; attributes: { name: string; value: unknown }[] }[];
+        stationLevelRequirements: { station: { id: string }; level: number }[];
+    }[];
+};
+
+// stationId → highest built level; a missing station is 0.
+export type BuiltLevels = Record<string, number>;
+
+export type FirData = { built: BuiltLevels; owned: Record<string, number>; showNonFir: boolean };
+export const emptyFirData: FirData = { built: {}, owned: {}, showNonFir: false };
+
+// The fields read from the store's quests (useQuestsData).
+export type FirQuest = {
+    id: string;
+    name: string;
+    factionName: string;
+    trader: { name?: string };
+    objectives: {
+        id: string;
+        type: string;
+        foundInRaid?: boolean;
+        count?: number;
+        items?: { id: string }[];
+        dogTagLevel?: number;
+        minDurability?: number;
+        maxDurability?: number;
+    }[];
+};
+
+export type FirItem = { id: string; name: string; shortName: string; iconLink?: string | null };
+
+export type FirSource = {
+    id: string; // objective id or hideout requirement id: the owned-count key
+    kind: "quest" | "hideout";
+    label: string; // "Quest name (Trader)" or "Station level N"
+    need: number;
+    owned: number; // the stored count, capped at need
+    conditions: string[];
+};
+
+export type FirRow = {
+    key: string; // "item:<itemId>", "nonFir:<itemId>" or "anyOf:<objectiveId>"
+    kind: "item" | "anyOf";
+    fir: boolean;
+    name: string;
+    iconLink: string | null;
+    need: number;
+    have: number;
+    sources: FirSource[];
+};
 ```
 
 ---
 
-### Task 1: Hideout built levels
+### Task 1: Hideout built levels (wave 1)
 
 **Files:**
-- Create: `src/desktop/fir/types.ts`, `src/desktop/fir/hideout.ts`
+- Create: `src/desktop/fir/hideout.ts`
 - Test: `src/desktop/fir/hideout.test.ts`
 
 **Interfaces:**
-- Produces, in `types.ts` (the fields read from the store; the fork's hideout fetch turns `attributes` into a list):
-  ```ts
-  export type FirStation = {
-      id: string;
-      name: string;
-      levels: {
-          level: number;
-          itemRequirements: { id: string; item: { id: string }; count: number; attributes: { name: string; value: unknown }[] }[];
-          stationLevelRequirements: { station: { id: string }; level: number }[];
-      }[];
-  };
-  export type BuiltLevels = Record<string, number>; // stationId → highest built level; missing = 0
-  ```
+- Consumes: `FirStation`, `BuiltLevels` from `./types`.
 - Produces, in `hideout.ts`:
   - `STASH_ID = "5d484fc0654e76006657e0ab"`
-  - `builtLevel(stations: FirStation[], built: BuiltLevels, stationId: string): number`. This is the stored level, capped at the station's level count.
+  - `builtLevel(stations: FirStation[], built: BuiltLevels, stationId: string): number`. This is the stored level, capped at the station's level count; an unknown station gives 0.
   - `setBuiltLevel(stations: FirStation[], built: BuiltLevels, stationId: string, level: number): { built: BuiltLevels; alsoBuilt: { stationId: string; level: number }[] }`. It never changes the `built` it receives.
 
-- [ ] **Step 1: Write the failing tests** with a small fixture in the test file, shaped like `_MINION/databuilder/tests/fixture.js` but in the fork's shape:
+- [ ] **Step 1: Write the failing tests** with a small fixture in the test file, shaped like `_MINION/databuilder/tests/fixture.js` but in the fork's shape (`FirStation`):
   - `vents` has level 1 and level 2 (level 2 needs vents 1).
   - `gen` level 1 needs vents 1.
   - The Stash has level 1, and level 2, which needs gen 1.
@@ -118,91 +182,55 @@ Expected: FAIL, "Cannot find module './hideout'".
 Run: `pnpm exec rstest run src/desktop/fir/hideout.test.ts`
 Expected: PASS (7 tests).
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Commit (controller)**
 
 ```bash
-git add src/desktop/fir/types.ts src/desktop/fir/hideout.ts src/desktop/fir/hideout.test.ts
+git add src/desktop/fir/hideout.ts src/desktop/fir/hideout.test.ts
 git commit -m "feat(desktop): add hideout built levels with the prerequisite cascade"
 ```
 
 ---
 
-### Task 2: FIR rows
+### Task 2: FIR rows (wave 1)
 
 **Files:**
-- Modify: `src/desktop/fir/types.ts`
 - Create: `src/desktop/fir/needs.ts`
 - Test: `src/desktop/fir/needs.test.ts`
 
 **Interfaces:**
-- Consumes: `FirStation`, `BuiltLevels` and `builtLevel` (Task 1). Stage 2's `QuestStatus` and `Faction` come from `../tracker/types`.
-- Produces, in `types.ts`:
-  ```ts
-  export type FirData = { built: BuiltLevels; owned: Record<string, number>; showNonFir: boolean };
-  export const emptyFirData: FirData = { built: {}, owned: {}, showNonFir: false };
-  export type FirQuest = {
-      id: string;
-      name: string;
-      factionName: string;
-      trader: { name?: string };
-      objectives: {
-          id: string;
-          type: string;
-          foundInRaid?: boolean;
-          count?: number;
-          items?: { id: string }[];
-          dogTagLevel?: number;
-          minDurability?: number;
-          maxDurability?: number;
-      }[];
-  };
-  export type FirItem = { id: string; name: string; shortName: string; iconLink?: string | null };
-  export type FirSource = {
-      id: string;            // objective id or hideout requirement id: the owned-count key
-      kind: "quest" | "hideout";
-      label: string;         // "Quest name (Trader)" or "Station level N"
-      need: number;
-      owned: number;         // stored count capped at need
-      conditions: string[];
-  };
-  export type FirRow = {
-      key: string;           // "item:<itemId>", "anyOf:<objectiveId>", "nonFir:<itemId>"
-      kind: "item" | "anyOf" | "nonFir";
-      name: string;
-      iconLink: string | null;
-      need: number;
-      have: number;
-      sources: FirSource[];
-  };
-  ```
+- Consumes: `FirQuest`, `FirStation`, `FirItem`, `FirData`, `FirRow`, `FirSource` from `./types`. `QuestStatus` and `Faction` come from `../tracker/types`. It does not import `hideout.ts`: a hideout level is open when `level > (built[stationId] ?? 0)`.
 - Produces, in `needs.ts`:
   - `MONEY_IDS: string[]`. These are RUB `5449016a4bdc2d6f028b456f`, EUR `569668774bdc2da2298b4568` and USD `5696686a4bdc2da3298b456a`.
   - `firRows(input: { quests: FirQuest[]; stations: FirStation[]; items: FirItem[]; statuses: Map<string, QuestStatus>; faction: Faction; fir: FirData }, search?: string): FirRow[]`
   - `clampOwned(value: unknown, need: number): number`. It returns a whole number from 0 to `need`, and 0 for anything that isn't a number.
 
 - [ ] **Step 1: Write the failing tests.** The fixture has:
-  - Quest `A` (USEC, accepted) with:
+  - Quest `A` (USEC, accepted, trader Prapor) with:
     - FIR `giveItem` `o1` of 3 × `bolts`
     - its paired `findItem` `o1f`
-    - a non-FIR `giveItem` `o2`
+    - a non-FIR `giveItem` `o2` of 4 × `fan`
     - a `giveQuestItem` `o3`
     - an "any of" FIR `giveItem` `o4` of 2 × [`fan`, `bolts`, `gpu`, `tape`] with `minDurability: 50`
+    - an "any of" non-FIR `giveItem` `o6` of 1 × [`fan`, `gpu`]
   - Quest `B` (Any, locked) with FIR `giveItem` `o5` of 1 × `bolts`.
   - Quest `C` (BEAR) with a FIR delivery.
   - Quests `D` (turned in) and `E` (failed), each with a FIR delivery.
-  - The Task 1 stations, with these requirements:
+  - Items named "Bolts", "Fan", "GPU" and "Tape".
+  - The Task 1 stations (names "Vents", "Generator", "Stash", "Medstation"), with these requirements:
     - vents 1: `vents-1-0`, 2 × `fan`, FIR
     - vents 1: `vents-1-1`, 100000 × RUB
     - vents 2: `vents-2-0`, 5 × `fan`, non-FIR
     - gen 1: `gen-1-0`, 1 × `bolts`, FIR
 
   Tests:
-  - `sums FIR deliveries of one item across quests and hideout`: the `item:bolts` row has `need` 5 (3 + 1 + 1). Its sources come in this order: `o1` (label `"A name (Prapor)"`), `o5`, `gen-1-0` (label `"Generator level 1"`).
-  - `leaves out findItem, quest items and non-FIR quest deliveries`: no source has id `o1f`, `o2` or `o3`.
+  - `sums FIR deliveries of one item across quests and hideout`: the `item:bolts` row has `fir: true` and `need` 5 (3 + 1 + 1). Its sources come in this order: `o1` (label `"A name (Prapor)"`), `o5`, `gen-1-0` (label `"Generator level 1"`).
+  - `leaves out findItem and quest items`: no source anywhere has id `o1f` or `o3`, with `showNonFir` on or off.
   - `drops other-faction, turned-in and failed quests but keeps locked ones`: no source from `C`, `D` or `E`, and `o5` is present.
-  - `gives an any-of delivery its own row`: the `anyOf:o4` row has name `"Any of: Fan, Bolts, GPU +1"`, `need` 2, and source conditions `["durability ≥ 50%"]`. `fan` and `bolts` are not added to their own item rows by it.
+  - `gives an any-of delivery its own row`: the `anyOf:o4` row has `fir: true`, name `"Any of: Fan, Bolts, GPU +1"`, `need` 2, and source conditions `["durability ≥ 50%"]`. `fan` and `bolts` are not added to their own item rows by it.
   - `never lists money`: no row for the RUB id.
-  - `non-FIR hideout needs get their own rows`: with `showNonFir: false` there is no `nonFir:` row, and `item:fan` has `need` 2. With `showNonFir: true`, `nonFir:fan` has `need` 5 and `item:fan` still has `need` 2.
+  - `non-FIR needs get their own rows`:
+    - With `showNonFir: false` there is no row with `fir: false` (no `nonFir:` rows, no `anyOf:o6`), and `item:fan` has `need` 2.
+    - With `showNonFir: true`, `nonFir:fan` has `fir: false`, `need` 9 (4 from `o2` + 5 from `vents-2-0`) and sources `o2`, `vents-2-0` in that order. `anyOf:o6` has `fir: false`. `item:fan` still has `need` 2.
   - `built levels drop out and come back with their owned counts`: owned is `{ "gen-1-0": 1 }`.
     - With `built: { gen: 1, vents: 1 }`, `item:bolts` has `need` 4, `have` 0, and no `gen-1-0` source.
     - With `built: {}`, it has `need` 5 and `have` 1.
@@ -218,7 +246,9 @@ Run: `pnpm exec rstest run src/desktop/fir/needs.test.ts`
 Expected: FAIL, "Cannot find module './needs'".
 
 - [ ] **Step 3: Implement `needs.ts`.** Port `openDeliveries`, `itemRows`, `anyOfRows`, `conditionsText` and `anyOfName` from `quest_viewer.js` (lines 413–495). Add hideout requests the way `hideout_viewer.js` `openRequests` does (lines 213–228):
-  - A request is FIR when its `attributes` hold `{ name: "foundInRaid", value: true }`.
+  - A quest delivery is FIR when `foundInRaid === true`. A hideout request is FIR when its `attributes` hold `{ name: "foundInRaid", value: true }`.
+  - Single-item FIR sources group under `item:<id>`, single-item non-FIR sources under `nonFir:<id>`. Multi-item deliveries get `anyOf:<objectiveId>`, FIR or not.
+  - Rows with `fir: false` are returned only when `fir.showNonFir` is true.
   - The condition texts are `dog tag level ≥ N`, `durability ≥ N%` and `durability ≤ N%`. The last one applies only when `maxDurability` is above 0 and below 100.
   - Quest sources are sorted by quest name, then hideout sources by station name and level.
   - The trader falls back to `"Unknown trader"`.
@@ -228,16 +258,16 @@ Expected: FAIL, "Cannot find module './needs'".
 Run: `pnpm exec rstest run src/desktop/fir/needs.test.ts`
 Expected: PASS (12 tests).
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Commit (controller)**
 
 ```bash
-git add src/desktop/fir/types.ts src/desktop/fir/needs.ts src/desktop/fir/needs.test.ts
+git add src/desktop/fir/needs.ts src/desktop/fir/needs.test.ts
 git commit -m "feat(desktop): aggregate FIR needs from quests and the hideout"
 ```
 
 ---
 
-### Task 3: FIR slice, Hideout Viewer import and the version 3 progress file
+### Task 3: FIR slice, imports and the version 3 progress file (wave 1)
 
 **Files:**
 - Create: `src/desktop/fir/import.ts`, `src/desktop/fir/sanitize.ts`, `src/desktop/fir/firSlice.ts`
@@ -245,23 +275,24 @@ git commit -m "feat(desktop): aggregate FIR needs from quests and the hideout"
 - Test: `src/desktop/fir/import.test.ts`, `src/desktop/fir/firSlice.test.ts`, `src/desktop/persistence.test.ts`
 
 **Interfaces:**
-- Consumes: `FirData` and `emptyFirData` (Task 2). `progressImported` comes from `../tracker/trackerSlice`, and `isPlainObject` from `../tracker/import`.
+- Consumes: `FirData`, `emptyFirData`, `BuiltLevels` from `./types`. `progressImported` comes from `../tracker/trackerSlice`, and `isPlainObject` from `../tracker/import`.
 - Produces:
-  - `parseHideoutViewerProgress(text: string): { built: BuiltLevels; owned: Record<string, number> }`. It throws `"Not a JSON file."`, `"Not a Hideout Viewer progress file."` (anything without object `built` and `owned`) or `` `Unsupported progress version: ${v}.` `` (anything but 1). It keeps positive whole counts only.
+  - `parseHideoutViewerProgress(text: string): { built: BuiltLevels; owned: Record<string, number> }`. It throws `"Not a JSON file."`, `"Not a Hideout Viewer progress file."` (anything without object `built` and `owned`) or `` `Unsupported progress version: ${v}.` `` (anything but 1). It keeps positive whole numbers only.
   - `sanitizeFirData(raw: unknown): FirData`. Each field falls back on its own. `built` keeps only positive whole levels. `owned` keeps only positive whole counts, uncapped. `showNonFir` is used only if it is a boolean.
   - `firSlice` has state `{ data: FirData; loaded: boolean }`. Its actions:
-    - `firLoaded(FirData)`
+    - `firLoaded(FirData)`, which also sets `loaded`
     - `ownedSet({ sourceId: string; count: number })`, where 0 deletes the key
     - `builtSet(BuiltLevels)`
     - `showNonFirSet(boolean)`
     - `hideoutImported({ built, owned })`, which replaces `built` and merges `owned`
     - an extra reducer on the tracker's `progressImported`, which merges `payload.owned` into `owned`
 
-    It exports `firReducer`.
+    It exports `firReducer` and the actions.
   - `persistence.ts`:
     - `PersistedFile` becomes `{ settings: DesktopSettings; tracker: TrackerData; fir: FirData }`.
-    - `FILE_VERSION` becomes 3.
-    - `parsePersisted` reads versions 1, 2 and 3.
+    - `FILE_VERSION` becomes 3. `parsePersisted` reads versions 1, 2 and 3.
+    - `exportFileName(date: Date): string` gives `"tarkov-companion-progress-YYYY-MM-DD.json"` in local time.
+    - `parseProgressFile(text: string): PersistedFile`. It throws `"Not a JSON file."`, `"Not a progress file from this app."` (not an object, or no number `version`, or no object `settings`) or `` `Made by a newer version of the app (file version ${v}).` `` (when `version` is above 3). Otherwise it returns `parsePersisted(text)`.
   - `store.ts` gains `fir: firReducer`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -278,20 +309,24 @@ git commit -m "feat(desktop): aggregate FIR needs from quests and the hideout"
     - `keeps owned counts above any need`: `fir.owned { r: 99 }` reads back as 99.
     - `drops malformed fir fields`: `built: { a: 0, b: 2, c: "x" }`, `owned: "x"` and `showNonFir: 1` give `{ built: { b: 2 }, owned: {}, showNonFir: false }`.
     - The existing `round trip` test now includes a non-empty `fir`.
+    - `export file name uses the local date`: `exportFileName(new Date(2026, 11, 3))` gives `"tarkov-companion-progress-2026-12-03.json"`.
+    - `rejects a file that isn't the app's`: bad JSON, a Quest Viewer export and a Hideout Viewer export each throw the matching message.
+    - `rejects a newer version`: version 4 throws.
+    - `reads an exported file`: `parseProgressFile(serializePersisted(file))` equals `file`.
 
 - [ ] **Step 2: Run them to see them fail**
 
-Run: `pnpm exec rstest run src/desktop`
+Run: `pnpm exec rstest run src/desktop/fir/import.test.ts src/desktop/fir/firSlice.test.ts src/desktop/persistence.test.ts src/desktop/store.test.ts`
 Expected: FAIL, because the new modules are missing and the file-format test expects version 3.
 
 - [ ] **Step 3: Implement** `import.ts`, `sanitize.ts`, `firSlice.ts`, the persistence changes and the store line. In `parsePersisted`, when `raw.fir` is missing, seed `fir.owned` from the sanitized `tracker.imported?.owned`.
 
 - [ ] **Step 4: Run the tests to see them pass**
 
-Run: `pnpm exec rstest run src/desktop`
-Expected: PASS, including `store.test.ts`.
+Run: the same command as Step 2.
+Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Commit (controller)**
 
 ```bash
 git add src/desktop/fir/import.ts src/desktop/fir/import.test.ts src/desktop/fir/sanitize.ts src/desktop/fir/firSlice.ts src/desktop/fir/firSlice.test.ts src/desktop/persistence.ts src/desktop/persistence.test.ts src/desktop/store.ts
@@ -300,56 +335,46 @@ git commit -m "feat(desktop): save built levels and owned counts in progress.jso
 
 ---
 
-### Task 4: Export and import the whole progress file
+### Task 4: Export command (wave 1)
 
 **Files:**
-- Modify: `src-tauri/src/state_file.rs`, `src-tauri/src/lib.rs`, `src/desktop/game-files/tauri-bridge.ts`, `src/desktop/persistence.ts`
-- Test: Rust tests in `state_file.rs`, `src/desktop/persistence.test.ts`
+- Modify: `src-tauri/src/state_file.rs`, `src-tauri/src/lib.rs`, `src/desktop/game-files/tauri-bridge.ts`
+- Test: Rust tests in `state_file.rs`
 
 **Interfaces:**
-- Consumes: `PersistedFile` and `parsePersisted` (Task 3).
 - Produces:
   - Rust:
     - `pub fn is_plain_json_name(name: &str) -> bool`. It is true only when the name ends in `.json`, has no `/`, `\` or `:`, does not start with `.`, and is not empty.
     - `pub fn write_new(dir: &Path, name: &str, contents: &str) -> io::Result<PathBuf>`. It writes `name`, or `stem (2).json`, `stem (3).json` and so on when that exists, and never overwrites.
-    - The command `export_progress(app, file_name: String, contents: String) -> Result<String, String>` writes into `app.path().download_dir()`. It returns the full path, or the error `"bad-file-name"`.
-  - TS:
-    - `exportProgress(fileName: string, contents: string): Promise<string>` in `tauri-bridge.ts`.
-    - `exportFileName(date: Date): string`, which gives `"tarkov-companion-progress-YYYY-MM-DD.json"` in local time.
-    - `parseProgressFile(text: string): PersistedFile`. It throws `"Not a JSON file."`, `"Not a progress file from this app."` (not an object, or no number `version`, or no object `settings`) or `` `Made by a newer version of the app (file version ${v}).` `` (when `version` is above 3). Otherwise it returns `parsePersisted(text)`.
+    - The command `export_progress(app, file_name: String, contents: String) -> Result<String, String>` writes into `app.path().download_dir()`. It returns the full path, or the error `"bad-file-name"`. It is registered in `lib.rs`.
+  - TS: `exportProgress(fileName: string, contents: string): Promise<string>` in `tauri-bridge.ts`, invoking `export_progress` with `{ fileName, contents }`.
 
-- [ ] **Step 1: Write the failing tests**
-  - Rust:
-    - `write_new_never_overwrites`: write `a.json` twice, and the second call returns a path ending in `a (2).json`. The first file still holds the first contents.
-    - `plain_json_name_rejects_paths`: `"x.json"` is true. `"..\\x.json"`, `"C:x.json"`, `"a/b.json"`, `".json"` and `"x.txt"` are false.
-  - TS:
-    - `export file name uses the local date`: `exportFileName(new Date(2026, 11, 3))` gives `"tarkov-companion-progress-2026-12-03.json"`.
-    - `rejects a file that isn't the app's`: bad JSON, a Quest Viewer export and a Hideout Viewer export each throw the matching message.
-    - `rejects a newer version`: version 4 throws.
-    - `reads an exported file`: `parseProgressFile(serializePersisted(file))` equals `file`.
+- [ ] **Step 1: Write the failing Rust tests**
+  - `write_new_never_overwrites`: write `a.json` twice, and the second call returns a path ending in `a (2).json`. The first file still holds the first contents.
+  - `plain_json_name_rejects_paths`: `"x.json"` is true. `"..\\x.json"`, `"C:x.json"`, `"a/b.json"`, `".json"` and `"x.txt"` are false.
 
 - [ ] **Step 2: Run them to see them fail**
 
-Run: `pnpm exec rstest run src/desktop/persistence.test.ts` and the Rust command from Global Constraints.
-Expected: both FAIL, because the functions are missing.
+Run: the Rust command from Global Constraints.
+Expected: FAIL to compile, because the functions are missing.
 
-- [ ] **Step 3: Implement** the Rust functions, the command and its registration in `lib.rs`, then the TS functions.
+- [ ] **Step 3: Implement** the Rust functions, the command and its registration, then `exportProgress`.
 
 - [ ] **Step 4: Run the tests to see them pass**
 
-Run: the same two commands.
-Expected: PASS. The Rust suite has 2 tests more than before.
+Run: the Rust command from Global Constraints.
+Expected: PASS, with 2 tests more than before.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Commit (controller)**
 
 ```bash
-git add src-tauri/src/state_file.rs src-tauri/src/lib.rs src/desktop/game-files/tauri-bridge.ts src/desktop/persistence.ts src/desktop/persistence.test.ts
-git commit -m "feat(desktop): export and import the whole progress file"
+git add src-tauri/src/state_file.rs src-tauri/src/lib.rs src/desktop/game-files/tauri-bridge.ts
+git commit -m "feat(desktop): add a command that exports progress to Downloads"
 ```
 
 ---
 
-### Task 5: Wire FIR data into the app and the Settings dialog
+### Task 5: Wire FIR data into the app and the Settings dialog (wave 2)
 
 **Files:**
 - Modify: `src/desktop/shell/DesktopApp.tsx`, `src/desktop/shell/SettingsDialog.tsx`
@@ -357,7 +382,8 @@ git commit -m "feat(desktop): export and import the whole progress file"
 **Interfaces:**
 - Consumes:
   - `firLoaded`, `hideoutImported`, `parseHideoutViewerProgress` (Task 3)
-  - `exportProgress`, `exportFileName`, `parseProgressFile`, `serializePersisted` (Tasks 3–4)
+  - `exportFileName`, `parseProgressFile`, `serializePersisted`, `PersistedFile` (Task 3)
+  - `exportProgress` (Task 4)
   - `trackerLoaded` (Stage 2)
 - Produces:
   - New `SettingsDialog` props:
@@ -384,10 +410,10 @@ git commit -m "feat(desktop): export and import the whole progress file"
 
 - [ ] **Step 3: Check types, lint and tests**
 
-Run: `pnpm exec tsc --noEmit -p . 2>&1 | grep src/desktop`, then `pnpm exec eslint src/desktop`, then `pnpm exec rstest run src/desktop`
+Run: `pnpm exec tsc --noEmit -p . 2>&1 | grep src/desktop/shell`, then `pnpm exec eslint src/desktop/shell`, then `pnpm exec rstest run src/desktop/shell`
 Expected: no tsc lines, no eslint errors, all tests pass.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 4: Commit (controller)**
 
 ```bash
 git add src/desktop/shell/DesktopApp.tsx src/desktop/shell/SettingsDialog.tsx
@@ -396,11 +422,10 @@ git commit -m "feat(desktop): load and save FIR data, import the hideout, export
 
 ---
 
-### Task 6: FIR items tab
+### Task 6: FIR items page (wave 2)
 
 **Files:**
 - Create: `src/desktop/fir/FirPage.tsx`, `src/desktop/fir/fir.css`
-- Modify: `src/desktop/shell/DesktopApp.tsx`, `src/desktop/shell/desktop.css`
 
 **Interfaces:**
 - Consumes:
@@ -408,18 +433,14 @@ git commit -m "feat(desktop): load and save FIR data, import the hideout, export
   - `builtLevel`, `setBuiltLevel` (Task 1)
   - `ownedSet`, `builtSet`, `showNonFirSet` (Task 3)
   - `selectTrackerView` and `state.tracker.data.faction` (Stage 2)
-  - the fork's `useQuestsData`, `useHideoutData` (`../../features/hideout/index.js`) and `useItemsData` (`../../features/items/index.js`)
+  - the fork's `useQuestsData` (`../../features/quests/index.js`), `useHideoutData` (`../../features/hideout/index.js`) and `useItemsData` (`../../features/items/index.js`)
+- Produces: `export default function FirPage()`, with no props. Nothing imports it until Task 7.
 
-- [ ] **Step 1: The tab and route.**
-  - DesktopApp gets a third tab button, "FIR items", which goes to `/fir`.
-  - The route lazy-loads `FirPage` as the Quests page does.
-  - The map picker is hidden whenever the path does not start with `/map/` (replacing `hidden={onQuests}`).
-
-- [ ] **Step 2: FirPage, Items view** (the default). A toggle at the top switches between "Items" and "Hideout".
-  - Controls: a search box, and a "Show non-FIR hideout items" checkbox bound to `fir.showNonFir`.
+- [ ] **Step 1: Items view** (the default). A toggle at the top switches between "Items" and "Hideout".
+  - Controls: a search box, and a "Show non-FIR items" checkbox bound to `fir.showNonFir`.
   - Summary line: "N items still needed".
-  - Rows use MUI Accordions with `unmountOnExit`, using the same dark style as `.desktop-quests`.
-    - The header shows the icon (32 px), the name, a "not FIR" chip on `nonFir` rows, and "have / need".
+  - Rows use MUI Accordions with `unmountOnExit`, using the same dark style as `.desktop-quests` in `src/desktop/quests/quests.css`.
+    - The header shows the icon (32 px), the name, a "not FIR" chip on rows with `fir: false`, and "have / need".
     - Rows with `have === need` get the class `fir-row-done` (opacity 0.5).
     - The details list each source: its label, its conditions joined with " · ", and a number field (0 to need) that dispatches `ownedSet({ sourceId, count: clampOwned(value, need) })`.
   - Hints:
@@ -428,33 +449,57 @@ git commit -m "feat(desktop): load and save FIR data, import the hideout, export
     - "Nothing left to collect." when no row is open and the search is empty.
     - "No items match." when a search finds nothing.
 
-- [ ] **Step 3: FirPage, Hideout view.**
+- [ ] **Step 2: Hideout view.**
   - One line per station, A→Z, with a select: "Not built", "Level 1" … "Level N". Its value is `builtLevel(...)`.
   - On change it runs `setBuiltLevel`, then dispatches `builtSet(result.built)`.
   - When `alsoBuilt` is not empty, it shows "Also marked built: Generator 1, Vents 1." until the next change.
 
-- [ ] **Step 4: Check types, lint and tests**
+- [ ] **Step 3: Check types and lint**
+
+Run: `pnpm exec tsc --noEmit -p . 2>&1 | grep src/desktop/fir`, then `pnpm exec eslint src/desktop/fir`
+Expected: no tsc lines, no eslint errors.
+
+- [ ] **Step 4: Commit (controller)**
+
+```bash
+git add src/desktop/fir/FirPage.tsx src/desktop/fir/fir.css
+git commit -m "feat(desktop): add the FIR items page"
+```
+
+---
+
+### Task 7: FIR tab and route
+
+**Files:**
+- Modify: `src/desktop/shell/DesktopApp.tsx`, `src/desktop/shell/desktop.css` (only if the third tab needs it)
+
+- [ ] **Step 1:**
+  - DesktopApp gets a third tab button, "FIR items", which goes to `/fir`.
+  - The route lazy-loads `FirPage` as the Quests page does.
+  - The map picker is hidden whenever the path does not start with `/map/` (replacing `hidden={onQuests}`).
+  - The Map tab is active only on `/map/...` paths.
+- [ ] **Step 2: Check types, lint and the whole suite**
 
 Run: `pnpm exec tsc --noEmit -p . 2>&1 | grep src/desktop`, then `pnpm exec eslint src/desktop`, then `pnpm exec rstest run src/desktop`
 Expected: no tsc lines, no eslint errors, all tests pass.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 3: Commit**
 
 ```bash
-git add src/desktop/fir/FirPage.tsx src/desktop/fir/fir.css src/desktop/shell/DesktopApp.tsx src/desktop/shell/desktop.css
+git add src/desktop/shell/DesktopApp.tsx src/desktop/shell/desktop.css
 git commit -m "feat(desktop): add the FIR items tab"
 ```
 
 ---
 
-### Task 7: Check it in the running app
+### Task 8: Check it in the running app
 
 **Files:** none unless a check fails. A fix gets a failing test first, then its own commit.
 
-- [ ] **Step 1:** Run `pnpm desktop:dev` (or reuse the running app). Open "FIR items" and check each of these:
+- [ ] **Step 1:** Run `pnpm desktop:dev`. Open "FIR items" and check each of these:
   - Rows load with names and icons.
   - `have / need` matches the breakdown.
-  - The non-FIR toggle adds separate "not FIR" rows.
+  - The non-FIR toggle adds separate "not FIR" rows from quests and the hideout.
 - [ ] **Step 2:** In the Hideout view, raise one station, and check the "Also marked built" note names its prerequisites. That level's rows leave the Items list. Lower the station again: the rows come back with their owned counts.
 - [ ] **Step 3:** Set an owned count. Close and reopen the app, and check the count is still there.
 - [ ] **Step 4:** Export progress, and check the file appears in Downloads. Import it again through "Import progress file…", and check the confirmation's counts match.

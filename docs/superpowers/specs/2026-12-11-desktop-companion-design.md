@@ -225,7 +225,8 @@ non-optional objective is ticked, the quest becomes "ready to turn in".
 - **Quests:** `giveItem` objectives with `foundInRaid` from every quest of the player's faction that is
   not turned in, including quests not yet unlocked.
 - **Hideout:** FIR item requirements of hideout levels not yet built.
-- A toggle also shows the hideout's non-FIR requirements, on their own rows, never summed with FIR ones.
+- A toggle also shows non-FIR needs (quest `giveItem` deliveries without `foundInRaid`, and the hideout's
+  non-FIR requirements), on their own rows, never summed with FIR ones. (Player's change, 2026-12-11.)
 - Paired FIR `findItem` objectives and quest items are left out. "Any of a list" deliveries get their
   own rows, as in `quest_viewer.js`.
 
