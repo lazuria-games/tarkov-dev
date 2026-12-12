@@ -160,7 +160,7 @@ the faction (USEC) and import/export of progress.
 - Parsers are pure functions that turn text into events:
   - `raidMapLoaded { locationId, at }`
   - `raidEnded { at }`, from the application log's `PrepareSelectedProfileLocally` line (it follows
-    the end of every finished raid in the player's logs, and repeats in the menu)
+    the end of nearly every raid in the player's logs, and repeats in the menu)
   - `questAccepted { taskId, at }`
   - `questTurnedIn { taskId, at }`
   - `screenshotTaken { file, position, rotation, at }`

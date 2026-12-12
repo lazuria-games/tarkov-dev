@@ -378,7 +378,7 @@ test("a poll that ends after stop reports nothing", async () => {
 
 Where these differ from the tasks above, these hold.
 
-- **The raid ends.** The application log's `PrepareSelectedProfileLocally` line gives a `raidEnded` event, and `DesktopState.raid` gains `endedAt`. `raidTrail(files, raidAt, endedAt)` leaves out files written later, so a hideout or menu screenshot never lands on the raid's map. The finished raid's arrow and trail stay until the next raid. Checked in the player's logs: the line follows 91 of the 92 raids that started, and on 2026-12-11 it falls between the last screenshot with a position (23:58:05) and the one from the menu (23:58:48).
+- **The raid ends.** The application log's `PrepareSelectedProfileLocally` line gives a `raidEnded` event, and `DesktopState.raid` gains `endedAt`. `raidTrail(files, raidAt, endedAt)` leaves out files written later, so a hideout or menu screenshot never lands on the raid's map. The finished raid's arrow and trail stay until the next raid. Checked in the player's logs: the line follows 91 of the 93 raids that started (in the other two the log just stops), and on 2026-12-11 it falls between the last screenshot with a position (23:58:05) and the one from the menu (23:58:48).
 - **`useFollowRaid` compares the raid's time and map,** not the object, so a raid ending or a log replay doesn't move the app.
 - **Raid events are reported before the push-notifications log is read,** so a failed read can't lose them.
 - **The trail is drawn above the map's icons,** in its own pane, as a `#ffd60a` line with a dark outline. Under the icons it couldn't be seen. On the desktop the arrow sits above the trail; the website's arrow is unchanged.
