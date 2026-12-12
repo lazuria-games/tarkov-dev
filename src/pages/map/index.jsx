@@ -291,7 +291,11 @@ function addElevation(item, popup) {
     }
 }
 
-function Map() {
+/**
+ * @param {{ companion?: object }} props Only the desktop app passes `companion`, the same object for
+ * the page's whole life: it is told when a map is drawn and may add to the quest popups.
+ */
+function Map({ companion }) {
     let { currentMap } = useParams();
     const [searchParams] = useSearchParams();
 
@@ -1236,7 +1240,8 @@ function Map() {
         //map.fitWorld({maxZoom: 0, animate: false});
         //map.setView(L.latLngBounds(bounds).getCenter(), 2, {animate: false});
         map.fitBounds(L.latLngBounds(bounds));
-    }, [currentMap, tMaps, updateSavedMapSettings, addLayer]);
+        companion?.onMapDrawn(map, currentMap, activateMarkerLayer);
+    }, [currentMap, tMaps, updateSavedMapSettings, addLayer, companion]);
 
     // load markers from API maps data
     useEffect(() => {
@@ -1771,6 +1776,7 @@ function Map() {
                             questItemImage.setAttribute("src", `${obj.questItem.baseImageLink}`);
                             questItem.append(`${obj.questItem.name}`);
                             addElevation({ position }, popupContent);
+                            companion?.decoratePopup(popupContent, questLink, quest, obj);
                             questItemMarker.bindPopup(L.popup().setContent(popupContent));
                             questItemMarker.on("add", checkMarkerForActiveLayers);
                             questItemMarker.on("click", activateMarkerLayer);
@@ -1820,11 +1826,12 @@ function Map() {
                         zoneMarker.on("mouseout", mouseHoverOutline);
                         zoneMarker.on("click", toggleForceOutline);
                         const popupContent = L.DomUtil.create("div");
-                        const questLink = L.DomUtil.create("div", undefined, popupContent);
-                        questLink.append(getReactLink(`/task/${quest.normalizedName}`, quest.name));
+                        const questLink = getReactLink(`/task/${quest.normalizedName}`, quest.name);
+                        L.DomUtil.create("div", undefined, popupContent).append(questLink);
                         const objectiveText = L.DomUtil.create("div", undefined, popupContent);
                         objectiveText.textContent = `- ${obj.description}`;
                         addElevation(zone, popupContent);
+                        companion?.decoratePopup(popupContent, questLink, quest, obj);
                         zoneMarker.bindPopup(L.popup().setContent(popupContent));
                         zoneMarker.on("add", checkMarkerForActiveLayers);
                         L.layerGroup([rect, zoneMarker]).addTo(questObjectives);
@@ -1847,7 +1854,7 @@ function Map() {
         }
         refreshMapSearch();
         mapRef.current?.searchControl?.setTasks([...questSet].sort((a, b) => a.name.localeCompare(b.name)));
-    }, [mapData, quests, trackedQuests, addLayer]);
+    }, [mapData, quests, trackedQuests, addLayer, companion]);
 
     // for markers requiring game items
     useEffect(() => {
