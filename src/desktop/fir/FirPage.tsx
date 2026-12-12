@@ -17,6 +17,7 @@ import useItemsData from "../../features/items/index.js";
 import useQuestsData from "../../features/quests/index.js";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
+import { dataState, type FetchStatus } from "./data-state";
 import { builtLevel, setBuiltLevel } from "./hideout";
 import { clampOwned, firRows } from "./needs";
 import { builtSet, ownedSet, showNonFirSet } from "./firSlice";
@@ -24,7 +25,7 @@ import type { FirItem, FirQuest, FirRow, FirStation } from "./types";
 import "./fir.css";
 
 type View = "items" | "hideout";
-type Status = "idle" | "loading" | "succeeded" | "failed";
+type Status = FetchStatus;
 
 function FirRowView({ row }: { row: FirRow }) {
     const dispatch = useDispatch<DesktopDispatch>();
@@ -90,11 +91,12 @@ export default function FirPage() {
     const fir = useSelector((root: DesktopRootState) => root.fir.data);
     const [mode, setMode] = useState<View>("items");
     const [search, setSearch] = useState("");
+    const [loadedOnce, setLoadedOnce] = useState(false);
     const [alsoBuilt, setAlsoBuilt] = useState<string[]>([]);
 
-    const statuses = [questsStatus, hideoutStatus, itemsStatus];
-    const failed = statuses.includes("failed");
-    const ready = statuses.every((status) => status === "succeeded");
+    const state = dataState([questsStatus, hideoutStatus, itemsStatus], loadedOnce);
+    const ready = state === "ready";
+    if (ready && !loadedOnce) setLoadedOnce(true);
 
     const rows = useMemo(
         () => (ready ? firRows({ quests, stations, items, statuses: view.statuses, faction, fir }, search) : []),
@@ -107,7 +109,12 @@ export default function FirPage() {
         [ready, stations],
     );
 
-    const hint = failed ? "Could not load item or hideout data." : !ready ? "Loading item and hideout data…" : null;
+    const hint =
+        state === "failed"
+            ? "Could not load item or hideout data."
+            : state === "loading"
+              ? "Loading item and hideout data…"
+              : null;
 
     const changeLevel = (station: FirStation, level: number) => {
         const result = setBuiltLevel(stations, fir.built, station.id, level);
