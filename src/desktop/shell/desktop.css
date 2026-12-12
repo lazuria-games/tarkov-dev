@@ -71,3 +71,8 @@
     background: none;
     border: 1px solid #444;
 }
+
+/* The select menus. Dark like the dialogs: the theme does that for MuiDialog only. */
+.MuiMenu-root .MuiMenu-paper {
+    background-color: var(--color-gunmetal-dark);
+}

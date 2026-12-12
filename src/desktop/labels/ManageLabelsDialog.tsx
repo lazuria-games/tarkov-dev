@@ -74,6 +74,11 @@ export default function ManageLabelsDialog({
     onClose,
 }: Props) {
     const [confirming, setConfirming] = useState<string | null>(null);
+    // A to Z as of the opening. A rename is saved on blur: if its row moved at once, the click that
+    // caused the blur would miss its button.
+    const [order] = useState(() => sortedLabels(set.labels).map((label) => label.id));
+    const place = (label: Label) => (order.includes(label.id) ? order.indexOf(label.id) : order.length);
+    const rows = [...set.labels].sort((a, b) => place(a) - place(b));
 
     const question = (label: Label) => {
         const n = wornBy(set, label.id);
@@ -87,7 +92,7 @@ export default function ManageLabelsDialog({
             <DialogTitle>{title}</DialogTitle>
             <DialogContent>
                 {set.labels.length === 0 ? <Typography>{`No ${noun.many} yet.`}</Typography> : null}
-                {sortedLabels(set.labels).map((label) => (
+                {rows.map((label) => (
                     <div key={label.id} className="desktop-label-row">
                         <RenameField label={label} set={set} onRename={onRename} />
                         <Button

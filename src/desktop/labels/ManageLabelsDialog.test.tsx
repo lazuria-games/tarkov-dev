@@ -121,3 +121,23 @@ test("its plain buttons have the dialog's text colour; Delete stays red", () => 
     }
     expect(screen.getByRole("button", { name: "Delete Solo" }).className).toContain("MuiButton-colorError");
 });
+
+// A rename is saved on blur, so a row that moved at once would slip away from under the next click.
+test("rows stay in place while the dialog is open, new labels go last", () => {
+    const props = {
+        title: "Manage groups",
+        noun: { one: "group", many: "groups" },
+        targets: { one: "quest", many: "quests" },
+        onCreate: rs.fn(),
+        onRename: rs.fn(),
+        onDelete: rs.fn(),
+        onClose: rs.fn(),
+    };
+    const names = () =>
+        screen.getAllByRole("button", { name: /^Delete / }).map((button) => button.getAttribute("aria-label"));
+    const { rerender } = render(<ManageLabelsDialog {...props} set={set} />);
+    const [kappa, ...others] = set.labels;
+    const labels = [{ ...kappa, name: "Zed" }, ...others, { id: "g4", name: "Duo" }];
+    rerender(<ManageLabelsDialog {...props} set={{ ...set, labels }} />);
+    expect(names()).toEqual(["Delete Zed", "Delete Raid night", "Delete Solo", "Delete Duo"]);
+});
