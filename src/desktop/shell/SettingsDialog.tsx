@@ -155,7 +155,7 @@ export default function SettingsDialog({
             setProgressMessage({
                 text: canSave
                     ? `Replaced. Your previous progress is in ${backup}.`
-                    : `Replaced, but not saved: progress.json could not be read. Your previous progress is in ${backup}.`,
+                    : "Replaced, but not saved: progress.json could not be read. The original progress.json was left untouched.",
                 error: !canSave,
             });
         } catch (error) {

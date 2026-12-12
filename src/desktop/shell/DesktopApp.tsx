@@ -25,6 +25,7 @@ import {
     exportFileName,
     loadPersisted,
     type PersistedFile,
+    ProgressFileError,
     savePersisted,
     serializePersisted,
 } from "../persistence";
@@ -58,6 +59,23 @@ const NO_FILES: ScreenshotFile[] = [];
 const isQuestEvent = (event: GameEvent): event is QuestEvent =>
     event.type === "questAccepted" || event.type === "questTurnedIn";
 
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+// What to tell the player when progress.json could not be used, by cause.
+function loadErrorText(error: unknown): string {
+    if (error instanceof ProgressFileError) {
+        if (error.kind === "newer") {
+            return "progress.json was made by a newer version of the app. Update the app; nothing will be saved until then.";
+        }
+        return (
+            `Could not use progress.json: ${sentence(error.message)} Nothing will be saved until this is fixed. ` +
+            "The previous copy may be in progress.json.bak in the app's data folder."
+        );
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    return `progress.json could not be read: ${sentence(reason)} Nothing will be saved. Try restarting the app.`;
+}
+
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
 
 export default function DesktopApp() {
@@ -68,6 +86,9 @@ export default function DesktopApp() {
     // Why progress.json could not be used. Kept apart from the log status, which the log
     // follower keeps replacing, so the player cannot miss that nothing is being saved.
     const [loadError, setLoadError] = useState<string | null>(null);
+    // A failed save, until a later save works. A load error always wins and never clears.
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const banner = loadError ?? saveError;
     const reduxDispatch = useDispatch<DesktopDispatch>();
     const tracker = useSelector((root: DesktopRootState) => root.tracker);
     const fir = useSelector((root: DesktopRootState) => root.fir);
@@ -107,12 +128,7 @@ export default function DesktopApp() {
             })
             .catch((error) => {
                 if (!cancelled) {
-                    const reason = error instanceof Error ? error.message : String(error);
-                    const sentence = /[.!?]$/.test(reason) ? reason : `${reason}.`;
-                    setLoadError(
-                        `Could not use progress.json: ${sentence} Nothing will be saved until this is fixed. ` +
-                            "The previous copy is progress.json.bak in the app's data folder.",
-                    );
+                    setLoadError(loadErrorText(error));
                 }
             })
             .finally(() => !cancelled && setSettingsLoaded(true));
@@ -213,12 +229,11 @@ export default function DesktopApp() {
             return;
         }
         const timer = setTimeout(() => {
-            savePersisted({ settings, tracker: trackerData, fir: firData, views: viewsData }).catch((error) =>
-                dispatch({
-                    type: "logStatus",
-                    status: { state: "error", message: `progress not saved: ${String(error)}` },
-                }),
-            );
+            savePersisted({ settings, tracker: trackerData, fir: firData, views: viewsData })
+                .then(() => setSaveError(null))
+                .catch((error) =>
+                    setSaveError(`Progress not saved: ${error instanceof Error ? error.message : String(error)}`),
+                );
         }, SAVE_DELAY_MS);
         return () => clearTimeout(timer);
     }, [canSave, tracker.loaded, fir.loaded, views.loaded, settings, trackerData, firData, viewsData]);
@@ -302,9 +317,9 @@ export default function DesktopApp() {
                     ⚙ Settings
                 </button>
             </div>
-            {loadError && (
-                <div className="desktop-status-problem" role="alert" style={{ padding: "4px 8px" }}>
-                    {loadError}
+            {banner && (
+                <div className="desktop-banner" role="alert">
+                    {banner}
                 </div>
             )}
             <Routes>

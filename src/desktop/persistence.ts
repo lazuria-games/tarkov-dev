@@ -72,42 +72,48 @@ export function exportFileName(date: Date): string {
     return `tarkov-companion-progress-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
 }
 
-// Reads a progress file the player picked. Throws an Error whose message can be shown to the player.
-export function parseProgressFile(text: string): PersistedFile {
+// A progress file this app can't use. "newer": made by a later version, so updating fixes it;
+// "damaged": not a progress file at all.
+export class ProgressFileError extends Error {
+    kind: "newer" | "damaged";
+
+    constructor(kind: "newer" | "damaged", message: string) {
+        super(message);
+        this.kind = kind;
+    }
+}
+
+// The checks both readers share. `strict` (an imported file) also wants a version and a
+// settings part; in the saved file a missing one falls back to the defaults.
+function checkProgressText(text: string, strict: boolean): void {
     let data: unknown;
     try {
         data = JSON.parse(text);
     } catch {
-        throw new Error("Not a JSON file.");
+        throw new ProgressFileError("damaged", "Not a JSON file.");
     }
-    if (!isPlainObject(data) || typeof data.version !== "number" || !isPlainObject(data.settings)) {
-        throw new Error("Not a progress file from this app.");
+    if (!isPlainObject(data) || (strict && (typeof data.version !== "number" || !isPlainObject(data.settings)))) {
+        throw new ProgressFileError("damaged", "Not a progress file from this app.");
     }
-    if (data.version > FILE_VERSION) {
-        throw new Error(`Made by a newer version of the app (file version ${data.version}).`);
+    if (typeof data.version === "number" && data.version > FILE_VERSION) {
+        throw new ProgressFileError("newer", `Made by a newer version of the app (file version ${data.version}).`);
     }
+}
+
+// Reads a progress file the player picked. Throws an Error whose message can be shown to the player.
+export function parseProgressFile(text: string): PersistedFile {
+    checkProgressText(text, true);
     return parsePersisted(text);
 }
 
-// Only a missing file (null) means "start fresh". Text that can't be read, or that a newer app
-// wrote, throws: the caller must then never save, or the player's progress would be overwritten.
 export async function loadPersisted(): Promise<PersistedFile> {
     const text = await loadState();
+    // Only a missing file (null) means "start fresh". Text that can't be read, or that a newer
+    // app wrote, throws: the caller must then never save, or the player's progress would be lost.
     if (text === null) {
         return parsePersisted(null);
     }
-    let data: unknown;
-    try {
-        data = JSON.parse(text);
-    } catch {
-        throw new Error("progress.json is not valid JSON.");
-    }
-    if (!isPlainObject(data)) {
-        throw new Error("progress.json is not a progress file from this app.");
-    }
-    if (typeof data.version === "number" && data.version > FILE_VERSION) {
-        throw new Error(`Made by a newer version of the app (file version ${data.version}).`);
-    }
+    checkProgressText(text, false);
     return parsePersisted(text);
 }
 

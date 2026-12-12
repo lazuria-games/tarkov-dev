@@ -10,6 +10,18 @@
     font-size: 14px;
 }
 
+/* Above Leaflet's controls (up to 1000), below the dialogs (1300). */
+.desktop-banner {
+    position: sticky;
+    top: 0;
+    z-index: 1100;
+    padding: 4px 12px;
+    color: #f2a93b;
+    background-color: #000;
+    border-bottom: 1px solid #333;
+    font-size: 14px;
+}
+
 .desktop-tab {
     padding: 4px 10px;
     font-weight: bold;

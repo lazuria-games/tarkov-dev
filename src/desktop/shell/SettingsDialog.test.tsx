@@ -114,7 +114,7 @@ test("when progress can't be saved, the prompt and the result say so", async () 
         "progress.json could not be read when the app started, so the replaced progress is not saved: it lasts until the app closes.",
     );
     expect((await screen.findByText(/^Replaced,/)).textContent).toBe(
-        "Replaced, but not saved: progress.json could not be read. Your previous progress is in C:\\Users\\me\\Downloads\\tarkov-companion-progress.json.",
+        "Replaced, but not saved: progress.json could not be read. The original progress.json was left untouched.",
     );
 });
 

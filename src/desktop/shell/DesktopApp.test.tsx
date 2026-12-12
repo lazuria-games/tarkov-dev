@@ -175,16 +175,24 @@ test("replacing progress replaces the views too", async () => {
     await waitFor(() => expect(lastSaved().views).toEqual(replacement.views), { timeout: 3000 });
 });
 
-const unreadable: [string, string | Error][] = [
-    ["empty text", ""],
-    ["blank text", "  \n"],
-    ["invalid JSON", "garbage"],
-    ["a value that is not an object", "[]"],
-    ["a newer version", serializePersisted(stored).replace('"version": 4', '"version": 5')],
-    ["a failed read", new Error("access denied")],
+const BAK = "The previous copy may be in progress.json.bak in the app's data folder.";
+const NEWER = "progress.json was made by a newer version of the app. Update the app; nothing will be saved until then.";
+const damaged = (reason: string) =>
+    `Could not use progress.json: ${reason} Nothing will be saved until this is fixed. ${BAK}`;
+const unreadable: [string, string | Error, string][] = [
+    ["empty text", "", damaged("Not a JSON file.")],
+    ["blank text", "  \n", damaged("Not a JSON file.")],
+    ["invalid JSON", "garbage", damaged("Not a JSON file.")],
+    ["a value that is not an object", "[]", damaged("Not a progress file from this app.")],
+    ["a newer version", serializePersisted(stored).replace('"version": 4', '"version": 5'), NEWER],
+    [
+        "a failed read",
+        new Error("access denied"),
+        "progress.json could not be read: access denied. Nothing will be saved. Try restarting the app.",
+    ],
 ];
 
-for (const [name, content] of unreadable) {
+for (const [name, content, message] of unreadable) {
     test(`an unreadable progress file (${name}) is never overwritten`, async () => {
         const original = tauri.invoke;
         tauri.invoke = (command, args) => {
@@ -199,8 +207,7 @@ for (const [name, content] of unreadable) {
             </Provider>,
         );
         const alert = await screen.findByRole("alert");
-        expect(alert.textContent).toContain("Nothing will be saved until this is fixed");
-        expect(alert.textContent).toContain("progress.json.bak in the app's data folder");
+        expect(alert.textContent).toBe(message);
         await new Promise((resolve) => setTimeout(resolve, 900));
         expect(saved).toEqual([]);
         act(() => {
@@ -209,7 +216,7 @@ for (const [name, content] of unreadable) {
         await new Promise((resolve) => setTimeout(resolve, 900));
         expect(saved).toEqual([]);
         // Later log status updates don't replace the message.
-        expect(screen.getByRole("alert").textContent).toContain("Nothing will be saved");
+        expect(screen.getByRole("alert").textContent).toBe(message);
     });
 }
 
@@ -236,4 +243,18 @@ test("replacing progress while saving is off says it is not saved", async () => 
     expect((await screen.findByText(/^Replaced, but not saved/)).textContent).toContain("not saved");
     await new Promise((resolve) => setTimeout(resolve, 900));
     expect(saved).toEqual([]);
+});
+
+test("a failed save shows in the banner and goes away when a later save works", async () => {
+    let fail = true;
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) =>
+        command === "save_state" && fail ? Promise.reject(new Error("disk full")) : original(command, args);
+    await renderApp();
+    expect((await screen.findByRole("alert", {}, { timeout: 3000 })).textContent).toBe("Progress not saved: disk full");
+    fail = false;
+    act(() => {
+        desktopStore.dispatch(questViewChanged({ groupBy: "trader" }));
+    });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull(), { timeout: 3000 });
 });

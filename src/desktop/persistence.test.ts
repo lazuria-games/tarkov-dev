@@ -7,6 +7,7 @@ import {
     loadPersisted,
     parsePersisted,
     parseProgressFile,
+    ProgressFileError,
     serializePersisted,
 } from "./persistence";
 import { emptyTrackerData } from "./tracker/types";
@@ -46,18 +47,25 @@ test("no file yet loads the defaults", async () => {
 test("a progress file that can't be read is refused, never replaced by defaults", async () => {
     for (const text of ["", "   \n", "garbage", "[]", "null", "42", '"x"']) {
         tauri.stored = text;
-        await expect(loadPersisted()).rejects.toThrow(/progress\.json/);
+        await expect(loadPersisted()).rejects.toMatchObject({ kind: "damaged" });
     }
+    tauri.stored = "garbage";
+    await expect(loadPersisted()).rejects.toThrow("Not a JSON file.");
+    tauri.stored = "[]";
+    await expect(loadPersisted()).rejects.toThrow("Not a progress file from this app.");
 });
 
 test("a newer progress file is refused with the import's wording", async () => {
     tauri.stored = '{"version":5,"settings":{"logsDir":"D:\\\\Logs"}}';
     await expect(loadPersisted()).rejects.toThrow("Made by a newer version of the app (file version 5).");
+    await expect(loadPersisted()).rejects.toMatchObject({ kind: "newer" });
 });
 
 test("a failed read is refused", async () => {
     tauri.stored = new Error("disk error");
     await expect(loadPersisted()).rejects.toThrow("disk error");
+    // Not one of the file's own errors: the app tells it apart from a damaged file.
+    await expect(loadPersisted()).rejects.not.toBeInstanceOf(ProgressFileError);
 });
 
 test("an object with damaged parts, or without a version, still loads", async () => {
