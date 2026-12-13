@@ -1,5 +1,6 @@
 import type { Position } from "../quests/quest-pins";
 import { isPlainObject } from "../tracker/import";
+import { isWebAddress } from "../shell/web-address";
 import { byAddedAt } from "./places";
 import type { Notebook, Photo, PhotoPlace, PinKind } from "./types";
 
@@ -26,16 +27,7 @@ const isText = (value: unknown): value is string => typeof value === "string" &&
 const isPinKind = (value: unknown): value is PinKind =>
     typeof value === "string" && Object.prototype.hasOwnProperty.call(PIN_KINDS, value);
 
-function isWebAddress(value: unknown): value is string {
-    if (typeof value !== "string") {
-        return false;
-    }
-    try {
-        return ["http:", "https:"].includes(new URL(value).protocol);
-    } catch {
-        return false;
-    }
-}
+const isAddress = (value: unknown): value is string => typeof value === "string" && isWebAddress(value);
 
 function readPosition(raw: unknown): Position | null {
     if (!isPlainObject(raw)) {
@@ -77,7 +69,7 @@ function readPhoto(raw: unknown): Photo | null {
     if (typeof id !== "string" || !PHOTO_ID.test(id) || !place) {
         return null;
     }
-    if (address === undefined ? onlineOnly : !isWebAddress(address)) {
+    if (address === undefined ? onlineOnly : !isAddress(address)) {
         return null;
     }
     return {
@@ -85,7 +77,7 @@ function readPhoto(raw: unknown): Photo | null {
         place,
         // Neither is worth losing a photo for.
         placeName: typeof placeName === "string" ? placeName : "",
-        ...(isWebAddress(address) && { address }),
+        ...(isAddress(address) && { address }),
         ...(onlineOnly && { onlineOnly }),
         addedAt: typeof addedAt === "number" && Number.isFinite(addedAt) ? addedAt : 0,
     };

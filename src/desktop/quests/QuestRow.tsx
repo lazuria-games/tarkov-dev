@@ -3,6 +3,8 @@ import { useDispatch, useSelector } from "react-redux";
 import { Accordion, AccordionDetails, AccordionSummary, Checkbox, MenuItem, TextField } from "@mui/material";
 
 import LabelChips, { type LabelEdit } from "../labels/LabelChips";
+import NotesBox from "../notebook/NotesBox";
+import { openLink } from "../shell/open-link";
 import type { Label } from "../labels/types";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { objectiveTicked, pinOverrideSet, questMarked } from "../tracker/trackerSlice";
@@ -15,6 +17,7 @@ export type PageQuest = {
     name: string;
     factionName: string;
     trader: { id: string; name?: string };
+    wikiLink?: string;
     map?: { id: string } | null;
     objectives: ({ description: string; optional: boolean; type: string; maps?: { id: string }[] } & PinObjective)[];
 };
@@ -170,6 +173,20 @@ function QuestRow({
                         </span>
                     )}
                     <span className="desktop-quest-trader">{quest.trader.name ?? "Unknown trader"}</span>
+                    {quest.wikiLink && (
+                        <button
+                            type="button"
+                            className="desktop-quest-wiki"
+                            aria-label={`Wiki page of ${quest.name}`}
+                            {...keepClosed}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                void openLink(quest.wikiLink as string);
+                            }}
+                        >
+                            {"Wiki \u2197"}
+                        </button>
+                    )}
                     <LabelChips
                         labels={labels}
                         labelIds={labelIds}
@@ -207,6 +224,7 @@ function QuestRow({
             </AccordionSummary>
             <AccordionDetails>
                 <Objectives quest={quest} pinMaps={pinMaps} onShowPins={onShowPins} />
+                <NotesBox questId={questId} />
             </AccordionDetails>
         </Accordion>
     );
@@ -220,6 +238,7 @@ function sameQuest(a: PageQuest, b: PageQuest) {
         (a.id === b.id &&
             a.name === b.name &&
             a.trader.name === b.trader.name &&
+            a.wikiLink === b.wikiLink &&
             a.objectives.length === b.objectives.length &&
             a.objectives.every((o, i) => {
                 const other = b.objectives[i];

@@ -5,6 +5,7 @@ import { Provider } from "react-redux";
 import { mockAllIsIntersecting, mockIsIntersecting } from "react-intersection-observer/test-utils";
 
 import { firReducer } from "../fir/firSlice";
+import { notebookReducer } from "../notebook/notebookSlice";
 import * as actualChips from "../labels/LabelChips" with { rstest: "importActual" };
 import {
     questGroupCreated,
@@ -18,6 +19,9 @@ import { emptyTrackerData } from "../tracker/types";
 import { questViewChanged, viewsReducer } from "../views/viewsSlice";
 import QuestsPage from "./QuestsPage";
 
+const { openUrl } = rs.hoisted(() => ({ openUrl: rs.fn<(url: string | URL) => Promise<void>>(async () => {}) }));
+rs.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+
 const objective = (id: string, type = "visit") => ({
     id,
     description: `Objective ${id}`,
@@ -30,6 +34,7 @@ const TASKS = [
     {
         id: "q-alpha",
         name: "Alpha",
+        wikiLink: "https://escapefromtarkov.fandom.com/wiki/Alpha",
         factionName: "Any",
         trader: { id: "t-prapor", name: "Prapor" },
         map: { id: "m-customs" },
@@ -91,6 +96,7 @@ function makeStore() {
             tracker: trackerReducer,
             fir: firReducer,
             views: viewsReducer,
+            notebook: notebookReducer,
         },
         middleware: (getDefault) => getDefault({ serializableCheck: false, immutableCheck: false }),
     });
@@ -179,6 +185,35 @@ test("no match says so", () => {
     renderPage();
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "zzz" } });
     expect(screen.getByText("No quests match.")).toBeTruthy();
+});
+
+test("Wiki opens the quest's page and leaves the row as it was", () => {
+    openUrl.mockClear();
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Wiki page of Bravo" })).toBeNull();
+    const wiki = screen.getByRole("button", { name: "Wiki page of Alpha" });
+    fireEvent.click(wiki);
+    fireEvent.keyDown(wiki, { key: "Enter" });
+    fireEvent.keyUp(wiki, { key: "Enter" });
+    expect(openUrl).toHaveBeenCalledWith("https://escapefromtarkov.fandom.com/wiki/Alpha");
+    expect(screen.queryByText("Objective o-alpha")).toBeNull();
+    fireEvent.click(rowHeader("Alpha"));
+    fireEvent.click(screen.getByRole("button", { name: "Wiki page of Alpha" }));
+    expect(screen.getByText("Objective o-alpha")).toBeTruthy();
+});
+
+test("typing a note renders no other row", () => {
+    const { store } = renderPage();
+    fireEvent.click(rowHeader("Alpha"));
+    fireEvent.click(rowHeader("Bravo"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Add note" })[0]);
+    renders.length = 0;
+    const box = screen.getByRole("textbox", { name: "Notes" });
+    for (const text of ["a", "ab", "ab "]) {
+        fireEvent.change(box, { target: { value: text } });
+    }
+    expect(store.getState().notebook.data.notes["q-alpha"]).toBe("ab ");
+    expect(renders).toEqual([]);
 });
 
 const rowHeader = (name: string) => screen.getByRole("button", { name: new RegExp(`${name} Accepted`) });
