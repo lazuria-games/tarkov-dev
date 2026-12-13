@@ -1,6 +1,6 @@
 // The app's own state file (progress.json) in the app data folder.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
@@ -28,7 +28,7 @@ pub fn read_optional(dir: &Path, name: &str) -> io::Result<Option<String>> {
     }
 }
 
-fn data_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+pub fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|error| error.to_string())
 }
 
@@ -37,51 +37,73 @@ pub fn load_state(app: AppHandle) -> Result<Option<String>, String> {
     read_optional(&data_dir(&app)?, STATE_FILE).map_err(|error| error.to_string())
 }
 
-/// True only for a bare file name ending in `.json`: no path separators or drive colon, not
+/// True only for a bare file name with an extension: no path separators or drive colon, not
 /// hidden, not empty. Guards the export command against writing outside the Downloads folder.
-pub fn is_plain_json_name(name: &str) -> bool {
-    name.ends_with(".json") && !name.starts_with('.') && !name.contains(['/', '\\', ':'])
+pub fn is_plain_file_name(name: &str) -> bool {
+    !name.starts_with('.')
+        && !name.contains(['/', '\\', ':'])
+        && name
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| !extension.is_empty())
 }
 
-/// Writes a new file in `dir` and never overwrites: when `name` exists the file becomes
-/// `stem (2).json`, `stem (3).json` and so on. Returns the path that was written.
-pub fn write_new(dir: &Path, name: &str, contents: &str) -> io::Result<PathBuf> {
+/// `name`, then `stem (2).ext`, `stem (3).ext` and so on.
+fn numbered_names(name: &str) -> impl Iterator<Item = String> {
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) => name.split_at(dot),
+        None => (name, ""),
+    };
+    std::iter::once(name.to_string())
+        .chain((2_u32..).map(move |counter| format!("{stem} ({counter}){extension}")))
+}
+
+/// Creates a file in `dir` under the first of the numbered names that is free, so nothing is
+/// ever overwritten. Returns it with its path.
+pub fn create_new(dir: &Path, name: &str) -> io::Result<(File, PathBuf)> {
     fs::create_dir_all(dir)?;
-    let stem = name.strip_suffix(".json").unwrap_or(name);
-    let mut candidate = name.to_string();
-    let mut counter = 2;
-    loop {
-        let path = dir.join(&candidate);
+    for candidate in numbered_names(name) {
+        let path = dir.join(candidate);
         match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(mut file) => {
-                file.write_all(contents.as_bytes())?;
-                return Ok(path);
-            }
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-                candidate = format!("{stem} ({counter}).json");
-                counter += 1;
-            }
+            Ok(file) => return Ok((file, path)),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
     }
+    Err(ErrorKind::AlreadyExists.into())
+}
+
+/// Writes a new file as `create_new` names it, and deletes it when that fails halfway.
+/// Returns the path that was written.
+pub fn write_new(dir: &Path, name: &str, contents: &[u8]) -> io::Result<PathBuf> {
+    let (mut file, path) = create_new(dir, name)?;
+    if let Err(error) = file.write_all(contents) {
+        drop(file);
+        let _ = fs::remove_file(&path);
+        return Err(error);
+    }
+    Ok(path)
+}
+
+/// Copies `progress.json` to `progress.v<version>.json`, or to a numbered name when that one
+/// holds something else. A copy with the same contents is enough: until the first save the
+/// app asks for one at every start.
+pub fn keep_old_progress_in(dir: &Path, version: u32) -> io::Result<()> {
+    let contents = fs::read(dir.join(STATE_FILE))?;
+    let name = format!("progress.v{version}.json");
+    for candidate in numbered_names(&name) {
+        match fs::read(dir.join(candidate)) {
+            Ok(kept) if kept == contents => return Ok(()),
+            Ok(_) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => break,
+            Err(error) => return Err(error),
+        }
+    }
+    write_new(dir, &name, &contents).map(|_| ())
 }
 
 #[tauri::command]
-pub fn export_progress(
-    app: AppHandle,
-    file_name: String,
-    contents: String,
-) -> Result<String, String> {
-    if !is_plain_json_name(&file_name) {
-        return Err("bad-file-name".into());
-    }
-    let dir = app
-        .path()
-        .download_dir()
-        .map_err(|error| error.to_string())?;
-    write_new(&dir, &file_name, &contents)
-        .map(|path| path.to_string_lossy().into_owned())
-        .map_err(|error| error.to_string())
+pub fn keep_old_progress(app: AppHandle, version: u32) -> Result<(), String> {
+    keep_old_progress_in(&data_dir(&app)?, version).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -113,22 +135,59 @@ mod tests {
     #[test]
     fn write_new_never_overwrites() {
         let dir = tempfile::tempdir().unwrap();
-        let first = write_new(dir.path(), "a.json", "one").unwrap();
-        let second = write_new(dir.path(), "a.json", "two").unwrap();
-        assert!(first.ends_with("a.json"));
-        assert!(second.to_string_lossy().ends_with("a (2).json"));
+        let first = write_new(dir.path(), "a.b.zip", b"one").unwrap();
+        let second = write_new(dir.path(), "a.b.zip", b"two").unwrap();
+        let third = write_new(dir.path(), "a.b.zip", b"three").unwrap();
+        assert!(first.ends_with("a.b.zip"));
+        assert!(second.ends_with("a.b (2).zip"));
+        assert!(third.ends_with("a.b (3).zip"));
         assert_eq!(fs::read_to_string(&first).unwrap(), "one");
         assert_eq!(fs::read_to_string(&second).unwrap(), "two");
     }
 
     #[test]
-    fn plain_json_name_rejects_paths() {
-        assert!(is_plain_json_name("x.json"));
-        assert!(!is_plain_json_name("..\\x.json"));
-        assert!(!is_plain_json_name("C:x.json"));
-        assert!(!is_plain_json_name("a/b.json"));
-        assert!(!is_plain_json_name(".json"));
-        assert!(!is_plain_json_name("x.txt"));
+    fn plain_file_name_rejects_paths() {
+        assert!(is_plain_file_name("x.zip"));
+        assert!(is_plain_file_name("x.json"));
+        assert!(!is_plain_file_name("..\\x.zip"));
+        assert!(!is_plain_file_name("C:x.zip"));
+        assert!(!is_plain_file_name("a/b.zip"));
+        assert!(!is_plain_file_name(".zip"));
+        assert!(!is_plain_file_name("x."));
+        assert!(!is_plain_file_name("x"));
+        assert!(!is_plain_file_name(""));
+    }
+
+    #[test]
+    fn keeps_the_old_progress_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = r#"{"version":4,"quests":{}}"#;
+        fs::write(dir.path().join(STATE_FILE), old).unwrap();
+        keep_old_progress_in(dir.path(), 4).unwrap();
+        keep_old_progress_in(dir.path(), 4).unwrap();
+        let kept = dir.path().join("progress.v4.json");
+        assert_eq!(fs::read_to_string(kept).unwrap(), old);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_different_old_progress_gets_its_own_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("progress.v4.json"), "older").unwrap();
+        fs::write(dir.path().join(STATE_FILE), "newer").unwrap();
+        // Every start until the first save asks again, and one copy is enough.
+        keep_old_progress_in(dir.path(), 4).unwrap();
+        keep_old_progress_in(dir.path(), 4).unwrap();
+        let read = |name: &str| fs::read_to_string(dir.path().join(name)).unwrap();
+        assert_eq!(read("progress.v4.json"), "older");
+        assert_eq!(read("progress.v4 (2).json"), "newer");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3);
+    }
+
+    #[test]
+    fn an_old_progress_that_is_not_there_cannot_be_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(keep_old_progress_in(dir.path(), 4).is_err());
     }
 
     #[test]
