@@ -26,12 +26,13 @@ import {
     type DesktopSettings,
     exportFileName,
     loadPersisted,
-    type PersistedFile,
     ProgressFileError,
     serializePersisted,
 } from "../persistence";
 import { viewsLoaded } from "../views/viewsSlice";
 import { notebookLoaded, photosAllowed } from "../notebook/notebookSlice";
+import { byAddedAt } from "../notebook/places";
+import PhotoMessages from "../photos/PhotoMessages";
 import { ScreenshotFollower } from "../position/screenshot-follower";
 import type { ScreenshotFile } from "../position/types";
 import { usePlayerPosition } from "../position/use-player-position";
@@ -41,6 +42,8 @@ import { selectTrackerView } from "../tracker/selectors";
 import { factionSet, logEventsReceived, pinsComputed, progressImported, trackerLoaded } from "../tracker/trackerSlice";
 import type { Faction } from "../tracker/types";
 import { errorMessage, sentence } from "./error-text";
+import LostPhotos from "./LostPhotos";
+import { bringInPhotos, type PickedProgress } from "./progress-transfer";
 import ProgressSaver from "./ProgressSaver";
 import SettingsDialog from "./SettingsDialog";
 import StatusStrip from "./StatusStrip";
@@ -103,8 +106,8 @@ export default function DesktopApp() {
     // app on every change of it.
     const store = useStore<DesktopRootState>();
     const tracker = useSelector((root: DesktopRootState) => root.tracker);
-    const fir = useSelector((root: DesktopRootState) => root.fir);
     const view = useSelector(selectTrackerView);
+    const photosCleaned = useSelector((root: DesktopRootState) => root.notebook.canAddPhotos);
     // Loads quests even while the map page isn't open; the tracker needs them. The quests
     // selector takes trader names from the traders data, which the map page doesn't load.
     useQuestsData();
@@ -284,6 +287,9 @@ export default function DesktopApp() {
         reduxDispatch(factionSet(faction));
     };
 
+    // The photos the last export lists. While it replaces, the dialog starts no other one.
+    const exportedPhotosRef = useRef<Set<string>>(new Set());
+
     const exportCurrent = async () => {
         const { tracker, fir, views, notebook } = store.getState();
         const { notes, photos } = notebook.data;
@@ -295,17 +301,31 @@ export default function DesktopApp() {
             notes,
             photos,
         });
+        exportedPhotosRef.current = new Set(photos.map((photo) => photo.id));
         const withFiles = photos.filter((photo) => !photo.onlineOnly).map((photo) => photo.id);
-        return (await exportProgress(exportFileName(new Date()), contents, withFiles)).path;
+        return exportProgress(exportFileName(new Date()), contents, withFiles);
     };
 
-    // The dialog stays open afterwards to say where the backup went.
-    const replaceProgress = (file: PersistedFile) => {
+    const currentProgress = () => {
+        const { tracker, fir, notebook } = store.getState();
+        return { tracker: tracker.data, fir: fir.data, ...notebook.data };
+    };
+
+    // The dialog stays open afterwards to say where the backup went. The photos come first: when they
+    // can't all be brought in, nothing here changes.
+    const replaceProgress = async ({ file, archive }: PickedProgress) => {
+        if (archive) {
+            await bringInPhotos(archive);
+        }
+        // One can still arrive after the backup, from a slow address or by Undo. It would be nowhere.
+        const known = new Set([...exportedPhotosRef.current, ...file.photos.map((photo) => photo.id)]);
+        const arrived = store.getState().notebook.data.photos.filter((photo) => !known.has(photo.id));
+        const photos = [...file.photos, ...arrived].sort(byAddedAt);
         dispatch({ type: "logsDirChanged", settings: file.settings });
         reduxDispatch(trackerLoaded(file.tracker));
         reduxDispatch(firLoaded(file.fir));
         reduxDispatch(viewsLoaded(file.views));
-        reduxDispatch(notebookLoaded({ notes: file.notes, photos: file.photos }));
+        reduxDispatch(notebookLoaded({ notes: file.notes, photos }));
     };
 
     return (
@@ -400,21 +420,28 @@ export default function DesktopApp() {
                     <Route path="*" element={<Navigate to={`/map/${raid?.mapKey ?? FALLBACK_MAP}`} replace />} />
                 </Routes>
             </ErrorBoundary>
+            {/* Out here, so that Undo stays when the tab changes. */}
+            <PhotoMessages />
             {settingsOpen && (
                 <SettingsDialog
                     open
                     settings={state.settings}
                     defaultScreenshotsDir={defaultShots?.dir ?? ""}
                     faction={tracker.data.faction}
-                    current={{ tracker: tracker.data, fir: fir.data }}
+                    current={currentProgress}
+                    subscribe={store.subscribe}
                     canSave={canSave}
+                    // No cleaning runs when progress.json could not be read.
+                    canReplace={settingsLoaded && (photosCleaned || !canSave)}
                     onClose={() => setSettingsOpen(false)}
                     onSave={saveSettings}
                     onImport={(progress) => reduxDispatch(progressImported(progress))}
                     onImportHideout={(progress) => reduxDispatch(hideoutImported(progress))}
                     onExport={exportCurrent}
                     onReplaceProgress={replaceProgress}
-                />
+                >
+                    <LostPhotos />
+                </SettingsDialog>
             )}
         </>
     );

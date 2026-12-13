@@ -8,15 +8,17 @@ import { serializePersisted, type PersistedFile } from "../persistence";
 import desktopStore, { createDesktopStore } from "../store";
 import { firLoaded } from "../fir/firSlice";
 import { emptyFirData } from "../fir/types";
-import { notebookLoaded, noteSet } from "../notebook/notebookSlice";
+import type { QuestEvent } from "../game-files/types";
+import { notebookLoaded, noteSet, photoAdded, photoRemoved, photoRestored } from "../notebook/notebookSlice";
 import { emptyNotebook, type Photo } from "../notebook/types";
-import { trackerLoaded } from "../tracker/trackerSlice";
+import { logEventsReceived, trackerLoaded } from "../tracker/trackerSlice";
 import { emptyTrackerData } from "../tracker/types";
 import { defaultViews } from "../views/types";
 import { questViewChanged, viewsLoaded } from "../views/viewsSlice";
 import type MapTab from "../map/MapTab";
 import type QuestsPage from "../quests/QuestsPage";
 import DesktopApp from "./DesktopApp";
+import { fetchQuests } from "../../features/quests/index.js";
 import * as actualQuests from "../../features/quests/index.js" with { rstest: "importActual" };
 import * as actualTraders from "../../features/traders/index.js" with { rstest: "importActual" };
 
@@ -184,6 +186,18 @@ async function renderApp(
 // Waits inside act: the app's own timers and fades update it meanwhile.
 const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
+// jsdom's blobs can't be read this way.
+Blob.prototype.arrayBuffer ??= function (this: Blob) {
+    return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.readAsArrayBuffer(this);
+    });
+};
+
+const pick = (input: HTMLElement, bytes: Uint8Array<ArrayBuffer>) =>
+    fireEvent.change(input, { target: { files: [new File([bytes], "progress")] } });
+
 const lastSaved = () => JSON.parse(saved[saved.length - 1]);
 
 test("the saved views, tracked quests, groups, categories, notes and photos are loaded into the store", async () => {
@@ -247,9 +261,7 @@ test("replacing progress replaces the views, notes and photos too", async () => 
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
     const input = (await screen.findByLabelText("Import progress file…")) as HTMLInputElement;
-    const text = serializePersisted(replacement);
-    const picked = Object.assign(new File([text], "progress.json"), { text: async () => text });
-    fireEvent.change(input, { target: { files: [picked] } });
+    pick(input, new TextEncoder().encode(serializePersisted(replacement)));
     fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
     await screen.findByText(/^Replaced\./);
     expect(desktopStore.getState().views.data).toEqual(replacement.views);
@@ -318,9 +330,7 @@ test("replacing progress while saving is off says it is not saved", async () => 
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
     const input = (await screen.findByLabelText("Import progress file…")) as HTMLInputElement;
-    const text = serializePersisted(replacement);
-    const picked = Object.assign(new File([text], "progress.json"), { text: async () => text });
-    fireEvent.change(input, { target: { files: [picked] } });
+    pick(input, new TextEncoder().encode(serializePersisted(replacement)));
     expect((await screen.findByText(/^Replace all progress with this file\?/)).textContent).toContain(
         "progress.json could not be read when the app started",
     );
@@ -728,4 +738,178 @@ test("the export names the photos that have files", async () => {
     // The online only one is listed, it just has no file to bring.
     expect(file.photos).toEqual(stored.photos);
     expect(file.notes).toEqual({ ...stored.notes, q5: "late" });
+});
+
+const ZIP = new Uint8Array([0x50, 0x4b, 3, 4]);
+const newPhoto: Photo = { ...photo, id: "3f2504e0-4f89-41d3-9a0c-0305e82c3309" };
+
+// The app with the settings open and an export of another computer picked. `importPhotos` answers
+// the call that brings its photos in.
+async function pickArchive(store: typeof desktopStore, importPhotos: () => Promise<unknown>, photos = [newPhoto]) {
+    const calls: { command: string; args: unknown }[] = [];
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) => {
+        calls.push({ command, args });
+        if (command === "read_progress_archive") {
+            const progress = serializePersisted({ ...replacement, photos });
+            return Promise.resolve({ progress, photos: photos.map((each) => `${each.id}.webp`) });
+        }
+        return command === "import_photos" ? importPhotos() : original(command, args);
+    };
+    await renderApp("/map/customs", store);
+    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
+    pick(await screen.findByLabelText("Import progress file…"), ZIP);
+    await screen.findByText(/^Replace all progress with this file\?/);
+    return calls;
+}
+const replaceButton = () => screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement;
+
+test("an archive's photos are in place before its progress", async () => {
+    const store = createDesktopStore();
+    let photosIn: () => void = () => {};
+    const calls = await pickArchive(store, () => new Promise<void>((resolve) => (photosIn = resolve)));
+    await waitFor(() => expect(replaceButton().disabled).toBe(false));
+    fireEvent.click(replaceButton());
+    await waitFor(() => expect(calls.map((call) => call.command)).toContain("import_photos"));
+    const commands = calls.map((call) => call.command);
+    expect(commands.indexOf("export_progress")).toBeGreaterThan(-1);
+    expect(commands.indexOf("export_progress")).toBeLessThan(commands.indexOf("import_photos"));
+    expect(calls.find((call) => call.command === "import_photos")?.args).toEqual(ZIP);
+    expect(store.getState().notebook.data.photos).toEqual(stored.photos);
+    expect(store.getState().views.data).toEqual(stored.views);
+    photosIn();
+    await screen.findByText(/^Replaced\./);
+    expect(store.getState().notebook.data).toEqual({ notes: replacement.notes, photos: [newPhoto] });
+    await waitFor(() => expect(lastSaved()).toMatchObject({ photos: [newPhoto] }), { timeout: 3000 });
+});
+
+test("photos that can't come in leave the progress as it was", async () => {
+    const store = createDesktopStore();
+    await pickArchive(store, () => Promise.reject("damaged-photo"));
+    await waitFor(() => expect(replaceButton().disabled).toBe(false));
+    const before = store.getState();
+    fireEvent.click(replaceButton());
+    expect(
+        await screen.findByText(
+            "The photos could not be brought in, nothing was replaced: A photo in the file is damaged.",
+        ),
+    ).toBeTruthy();
+    const { tracker, fir, views, notebook } = store.getState();
+    expect({ tracker, fir, views, notebook }).toEqual({
+        tracker: before.tracker,
+        fir: before.fir,
+        views: before.views,
+        notebook: before.notebook,
+    });
+});
+
+// Replaces with an archive that lists `photos`, while `meanwhile` happens: after the backup, before
+// its photos are in.
+async function replaceWhile(
+    store: typeof desktopStore,
+    meanwhile: () => void,
+    { photos, before }: { photos?: Photo[]; before?: () => void } = {},
+) {
+    let photosIn: () => void = () => {};
+    const importing = rs.fn(() => new Promise<void>((resolve) => (photosIn = resolve)));
+    await pickArchive(store, importing, photos);
+    await waitFor(() => expect(replaceButton().disabled).toBe(false));
+    act(() => before?.());
+    fireEvent.click(replaceButton());
+    await waitFor(() => expect(importing).toHaveBeenCalled());
+    act(meanwhile);
+    photosIn();
+    await screen.findByText(/^Replaced\./);
+}
+const backupPhotos = () => JSON.parse(exported[0]).photos;
+
+test("a photo that arrives while Replace runs goes into the new progress", async () => {
+    const store = createDesktopStore();
+    const late: Photo = { ...photo, id: "3f2504e0-4f89-41d3-9a0c-0305e82c3300", addedAt: newPhoto.addedAt - 1 };
+    await replaceWhile(store, () => store.dispatch(photoAdded(late)));
+    expect(backupPhotos()).toEqual(stored.photos);
+    // Those of the backup are not carried over.
+    expect(store.getState().notebook.data.photos).toEqual([late, newPhoto]);
+    await waitFor(() => expect(lastSaved()).toMatchObject({ photos: [late, newPhoto] }), { timeout: 3000 });
+});
+
+test("a photo brought back by Undo while Replace runs goes into the new progress", async () => {
+    const store = createDesktopStore();
+    await replaceWhile(store, () => store.dispatch(photoRestored()), {
+        before: () => store.dispatch(photoRemoved(photo.id)),
+    });
+    expect(backupPhotos()).toEqual([onlinePhoto]);
+    expect(store.getState().notebook.data.photos).toEqual([photo, newPhoto]);
+});
+
+test("a photo that arrives while Replace runs and is in the file is there once", async () => {
+    const store = createDesktopStore();
+    await replaceWhile(store, () => store.dispatch(photoRestored()), {
+        photos: [photo, newPhoto],
+        before: () => store.dispatch(photoRemoved(photo.id)),
+    });
+    expect(store.getState().notebook.data.photos).toEqual([photo, newPhoto]);
+});
+
+test("a log event that arrives while Replace runs is kept", async () => {
+    const store = createDesktopStore();
+    const event: QuestEvent = { type: "questAccepted", taskId: "q1", at: 1765447300000 };
+    await replaceWhile(store, () => store.dispatch(logEventsReceived([event])));
+    expect(store.getState().tracker.data.events).toContainEqual(event);
+});
+
+test("the prompt's count follows a photo removed and brought back, without rendering the app", async () => {
+    const store = createDesktopStore();
+    await pickArchive(store, async () => undefined);
+    await waitFor(() => expect(replaceButton().disabled).toBe(false));
+    const prompt = () => screen.getByText(/^Replace all progress with this file\?/).textContent;
+    const renders = pages.map.length;
+    expect(prompt()).toContain("1 note, 2 photos) is exported");
+    act(() => void store.dispatch(photoRemoved(photo.id)));
+    expect(prompt()).toContain("1 note, 1 photo) is exported");
+    act(() => void store.dispatch(photoRestored()));
+    expect(prompt()).toContain("1 note, 2 photos) is exported");
+    act(() => void store.dispatch(noteSet({ questId: "q5", text: "B" })));
+    expect(prompt()).toContain("2 notes, 2 photos) is exported");
+    expect(pages.map.length).toBe(renders);
+});
+
+// The cleaning would delete the photos just brought in: no saved progress lists them yet.
+test("Replace waits for the cleaning of old photo files", async () => {
+    const store = createDesktopStore();
+    let cleaned: () => void = () => {};
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) =>
+        command === "clean_photos" ? new Promise<void>((resolve) => (cleaned = resolve)) : original(command, args);
+    await pickArchive(store, async () => undefined);
+    expect(replaceButton().disabled).toBe(true);
+    expect(screen.getByText(/The app is still starting: wait a moment to replace\./)).toBeTruthy();
+    cleaned();
+    await waitFor(() => expect(replaceButton().disabled).toBe(false));
+    expect(screen.queryByText(/still starting/)).toBeNull();
+});
+
+test("Undo is still there on another tab", async () => {
+    await renderApp("/quests");
+    await screen.findByText("Quests page");
+    act(() => {
+        desktopStore.dispatch(photoRemoved(photo.id));
+    });
+    expect(screen.getByText("Photo removed")).toBeTruthy();
+    click("FIR items");
+    await screen.findByText("FIR page");
+    click("Undo");
+    expect(desktopStore.getState().notebook.data.photos).toEqual(stored.photos);
+});
+
+test("photos without a place are listed in the settings", async () => {
+    const quest = { id: "other", factionName: "Any", taskRequirements: [], failConditions: [], objectives: [] };
+    const store = createDesktopStore();
+    store.dispatch({
+        type: fetchQuests.fulfilled.type,
+        payload: { tasks: [quest], achievements: [], prestige: [] },
+    });
+    await renderApp("/map/customs", store);
+    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
+    expect(await screen.findByText("Photos without a place (2)")).toBeTruthy();
 });

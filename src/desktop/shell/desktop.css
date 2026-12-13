@@ -76,3 +76,16 @@
 .MuiMenu-root .MuiMenu-paper {
     background-color: var(--color-gunmetal-dark);
 }
+
+/* The name over the photos of a place that is gone, in the settings. */
+.desktop-lost-place {
+    margin: 10px 0 4px;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    color: #b8b8b8;
+}
+
+/* On the Map tab "Marked as done" shows at the bottom too: a long message must not cover its Undo. */
+.desktop-map ~ .desktop-photo-message {
+    bottom: 88px;
+}
