@@ -307,7 +307,11 @@ pub fn pick_progress_file(
     window: WebviewWindow,
     picked: State<'_, PickedArchive>,
 ) -> Result<Option<PickedFile>, String> {
-    let dialog = app.dialog().file().set_parent(&window);
+    let mut dialog = app.dialog().file().set_parent(&window);
+    // Where the exports are.
+    if let Ok(downloads) = app.path().download_dir() {
+        dialog = dialog.set_directory(downloads);
+    }
     let Some(path) = dialog
         .set_title("Import progress file")
         .add_filter("Progress export", &["zip", "json"])
