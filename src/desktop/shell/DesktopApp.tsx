@@ -315,7 +315,7 @@ export default function DesktopApp() {
     // can't all be brought in, nothing here changes.
     const replaceProgress = async ({ file, archive }: PickedProgress) => {
         if (archive) {
-            await bringInPhotos(archive);
+            await bringInPhotos();
         }
         // One can still arrive after the backup, from a slow address or by Undo. It would be nowhere.
         const known = new Set([...exportedPhotosRef.current, ...file.photos.map((photo) => photo.id)]);

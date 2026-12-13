@@ -171,7 +171,7 @@ pub fn not_found() -> Response<Vec<u8>> {
 }
 
 /// The bytes of a command called with a Uint8Array instead of named arguments.
-pub fn raw_body<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
+fn raw_body<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
     match request.body() {
         InvokeBody::Raw(bytes) => Ok(bytes),
         InvokeBody::Json(_) => Err("no-bytes".into()),

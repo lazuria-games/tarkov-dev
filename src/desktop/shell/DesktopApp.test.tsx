@@ -186,17 +186,20 @@ async function renderApp(
 // Waits inside act: the app's own timers and fades update it meanwhile.
 const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
-// jsdom's blobs can't be read this way.
-Blob.prototype.arrayBuffer ??= function (this: Blob) {
-    return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as ArrayBuffer);
-        reader.readAsArrayBuffer(this);
-    });
-};
+// What Rust answers once the player picked a file. Its photos are null for a .json.
+const pickedFile = (file: PersistedFile, photos: Photo[] | null) => ({
+    progress: serializePersisted(file),
+    photos: photos?.map((each) => `${each.id}.webp`) ?? null,
+});
 
-const pick = (input: HTMLElement, bytes: Uint8Array<ArrayBuffer>) =>
-    fireEvent.change(input, { target: { files: [new File([bytes], "progress")] } });
+// Opens the settings and picks a .json.
+async function pickJson(file: PersistedFile) {
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) =>
+        command === "pick_progress_file" ? Promise.resolve(pickedFile(file, null)) : original(command, args);
+    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Import progress file…" }));
+}
 
 const lastSaved = () => JSON.parse(saved[saved.length - 1]);
 
@@ -259,9 +262,7 @@ test("the export carries the views", async () => {
 
 test("replacing progress replaces the views, notes and photos too", async () => {
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
-    const input = (await screen.findByLabelText("Import progress file…")) as HTMLInputElement;
-    pick(input, new TextEncoder().encode(serializePersisted(replacement)));
+    await pickJson(replacement);
     fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
     await screen.findByText(/^Replaced\./);
     expect(desktopStore.getState().views.data).toEqual(replacement.views);
@@ -328,9 +329,7 @@ test("replacing progress while saving is off says it is not saved", async () => 
         </Provider>,
     );
     await screen.findByRole("alert");
-    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
-    const input = (await screen.findByLabelText("Import progress file…")) as HTMLInputElement;
-    pick(input, new TextEncoder().encode(serializePersisted(replacement)));
+    await pickJson(replacement);
     expect((await screen.findByText(/^Replace all progress with this file\?/)).textContent).toContain(
         "progress.json could not be read when the app started",
     );
@@ -740,7 +739,6 @@ test("the export names the photos that have files", async () => {
     expect(file.notes).toEqual({ ...stored.notes, q5: "late" });
 });
 
-const ZIP = new Uint8Array([0x50, 0x4b, 3, 4]);
 const newPhoto: Photo = { ...photo, id: "3f2504e0-4f89-41d3-9a0c-0305e82c3309" };
 
 // The app with the settings open and an export of another computer picked. `importPhotos` answers
@@ -750,15 +748,14 @@ async function pickArchive(store: typeof desktopStore, importPhotos: () => Promi
     const original = tauri.invoke;
     tauri.invoke = (command, args) => {
         calls.push({ command, args });
-        if (command === "read_progress_archive") {
-            const progress = serializePersisted({ ...replacement, photos });
-            return Promise.resolve({ progress, photos: photos.map((each) => `${each.id}.webp`) });
+        if (command === "pick_progress_file") {
+            return Promise.resolve(pickedFile({ ...replacement, photos }, photos));
         }
         return command === "import_photos" ? importPhotos() : original(command, args);
     };
     await renderApp("/map/customs", store);
     fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
-    pick(await screen.findByLabelText("Import progress file…"), ZIP);
+    fireEvent.click(await screen.findByRole("button", { name: "Import progress file…" }));
     await screen.findByText(/^Replace all progress with this file\?/);
     return calls;
 }
@@ -774,7 +771,8 @@ test("an archive's photos are in place before its progress", async () => {
     const commands = calls.map((call) => call.command);
     expect(commands.indexOf("export_progress")).toBeGreaterThan(-1);
     expect(commands.indexOf("export_progress")).toBeLessThan(commands.indexOf("import_photos"));
-    expect(calls.find((call) => call.command === "import_photos")?.args).toEqual(ZIP);
+    // Rust keeps the picked file itself.
+    expect(calls.find((call) => call.command === "import_photos")?.args).toBeUndefined();
     expect(store.getState().notebook.data.photos).toEqual(stored.photos);
     expect(store.getState().views.data).toEqual(stored.views);
     photosIn();

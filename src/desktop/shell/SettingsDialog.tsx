@@ -16,7 +16,7 @@ import { DEFAULT_LOGS_DIR, type DesktopSettings, type PersistedFile } from "../p
 import { parseQuestViewerProgress } from "../tracker/import";
 import { FACTIONS, type Faction, type ImportedProgress } from "../tracker/types";
 import { errorMessage } from "./error-text";
-import { missingText, type PickedProgress, readPickedFile } from "./progress-transfer";
+import { missingText, type PickedProgress, pickProgress } from "./progress-transfer";
 
 type Progress = Pick<PersistedFile, "tracker" | "fir" | "notes" | "photos">;
 
@@ -124,7 +124,7 @@ export default function SettingsDialog({
     // A progress file that was read and waits for the player to confirm the replacement.
     const [pending, setPending] = useState<PickedProgress | null>(null);
     // With hundreds of photos each of these takes a while: one at a time.
-    const [busy, setBusy] = useState<"exporting" | "reading" | "replacing" | null>(null);
+    const [busy, setBusy] = useState<"exporting" | "picking" | "replacing" | null>(null);
     // Nothing else goes on meanwhile: what it changed would be lost, and a closed dialog couldn't say
     // how it ended.
     const replacing = busy === "replacing";
@@ -165,21 +165,18 @@ export default function SettingsDialog({
         }
     };
 
-    const importProgressFile = async (event: ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (!file) {
-            return;
-        }
-        // The file picked before is no longer the one to replace with, whatever this one is.
-        setPending(null);
-        setBusy("reading");
-        setProgressMessage({ text: "Reading the file…", error: false });
+    const pickClicked = async () => {
+        setBusy("picking");
         try {
             // Nothing changes yet: the player confirms the replacement first.
-            setPending(await readPickedFile(file));
-            setProgressMessage(null);
+            const picked = await pickProgress();
+            // Cancelled, the file picked before still waits, and its message still holds.
+            if (picked) {
+                setPending(picked);
+                setProgressMessage(null);
+            }
         } catch (error) {
+            setPending(null);
             setProgressMessage({ text: errorMessage(error), error: true });
         } finally {
             setBusy(null);
@@ -306,17 +303,12 @@ export default function SettingsDialog({
                     <MessageLine message={exportMessage} />
                 </div>
                 <div style={{ marginTop: 16 }}>
-                    <Button component="label" variant="outlined" disabled={busy !== null}>
+                    <Button variant="outlined" disabled={busy !== null} onClick={pickClicked}>
                         Import progress file…
-                        <input
-                            type="file"
-                            accept=".zip,.json"
-                            hidden
-                            disabled={busy !== null}
-                            onChange={importProgressFile}
-                        />
                     </Button>
-                    <MessageLine message={progressMessage} />
+                    <MessageLine
+                        message={busy === "picking" ? { text: "Waiting for the file…", error: false } : progressMessage}
+                    />
                     {pending && (
                         <div role="status">
                             <Typography variant="body2" sx={{ mt: 1 }}>

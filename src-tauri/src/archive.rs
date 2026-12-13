@@ -1,32 +1,35 @@
 // The export: one .zip with progress.json and the photos it lists. An archive comes from a
-// file the player picked, so nothing in it is trusted: not its names, not its sizes.
+// file the player picked, so nothing in it is trusted: not its names, not its sizes. It is read
+// from the disk as it is needed: the page could hand over hundreds of MB only by stopping the
+// window for seconds, or for good.
 
 use crate::photos::{
-    MAX_PHOTO_BYTES, PHOTOS_DIR, has_photo, is_photo_name, listed_photos, raw_body, read_photo,
-    write_photo,
+    MAX_PHOTO_BYTES, PHOTOS_DIR, has_photo, is_photo_name, listed_photos, read_photo, write_photo,
 };
 use crate::state_file::{STATE_FILE, create_new, data_dir, is_plain_file_name};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::{Cursor, Read, Write};
-use std::path::Path;
-use tauri::ipc::Request;
-use tauri::{AppHandle, Manager};
+use std::io::{BufReader, ErrorKind, Read, Seek, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-/// Largest progress.json taken from an archive. A real one is some 20 KB plus the notes; a
-/// few KB of .zip can unpack to gigabytes.
+/// Largest progress.json taken from an archive, or on its own. A real one is some 20 KB plus
+/// the notes; a few KB of .zip can unpack to gigabytes.
 pub const MAX_PROGRESS_BYTES: usize = 16 * 1024 * 1024;
 
 const NOT_AN_ARCHIVE: &str = "not-a-progress-archive";
 
-#[derive(Debug, Serialize)]
-pub struct ArchiveInfo {
+/// What the page learns of the file the player picked.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PickedFile {
     pub progress: String,
-    /// File names of the listed photos that are in the archive.
-    pub photos: Vec<String>,
+    /// File names of the listed photos that are in the archive. None for a file that isn't one.
+    pub photos: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -100,12 +103,14 @@ pub fn export_to(
     }
 }
 
-type Archive<'a> = ZipArchive<Cursor<&'a [u8]>>;
-
 /// The contents of one entry, None when there is none of that name. `limit` counts the bytes
 /// that really come out, whatever size the archive declares. Reading to the end also checks
 /// the entry's checksum.
-fn read_entry(archive: &mut Archive, name: &str, limit: usize) -> Result<Option<Vec<u8>>, String> {
+fn read_entry<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    name: &str,
+    limit: usize,
+) -> Result<Option<Vec<u8>>, String> {
     let Some(index) = archive.index_for_name_raw(name.as_bytes()) else {
         return Ok(None);
     };
@@ -121,9 +126,16 @@ fn read_entry(archive: &mut Archive, name: &str, limit: usize) -> Result<Option<
     Ok(Some(bytes))
 }
 
-/// Opens an export: the archive, its progress and the photos that one lists, sorted.
-fn open_archive(bytes: &[u8]) -> Option<(Archive<'_>, String, Vec<String>)> {
-    let mut archive = ZipArchive::new(Cursor::new(bytes)).ok()?;
+/// An open export, what the page learns of it, and the photos its progress lists, sorted.
+struct OpenArchive<R> {
+    archive: ZipArchive<R>,
+    file: PickedFile,
+    listed: Vec<String>,
+}
+
+/// Opens an export without writing anything. None when it isn't one.
+fn open_archive<R: Read + Seek>(reader: R) -> Option<OpenArchive<R>> {
+    let mut archive = ZipArchive::new(reader).ok()?;
     // Two files of one name: it can't be told which one is meant, and the app writes none.
     if archive.has_duplicate_names() {
         return None;
@@ -132,30 +144,108 @@ fn open_archive(bytes: &[u8]) -> Option<(Archive<'_>, String, Vec<String>)> {
     let progress = String::from_utf8(progress).ok()?;
     let mut listed = listed_photos(&progress)?.into_iter().collect::<Vec<_>>();
     listed.sort();
-    Some((archive, progress, listed))
+    let held = listed
+        .iter()
+        .filter(|name| {
+            archive
+                .index_for_name_raw(entry_name(name).as_bytes())
+                .is_some()
+        })
+        .cloned()
+        .collect();
+    Some(OpenArchive {
+        archive,
+        file: PickedFile {
+            progress,
+            photos: Some(held),
+        },
+        listed,
+    })
 }
 
-/// Looks inside an export without writing anything.
-pub fn read_archive(bytes: &[u8]) -> Result<ArchiveInfo, String> {
-    let (archive, progress, mut photos) = open_archive(bytes).ok_or(NOT_AN_ARCHIVE)?;
-    photos.retain(|name| {
-        archive
-            .index_for_name_raw(entry_name(name).as_bytes())
-            .is_some()
-    });
-    Ok(ArchiveInfo { progress, photos })
+/// Reads an export, or a progress file on its own, whatever its name is. A .zip is known by its
+/// first bytes.
+fn read_picked(mut file: File) -> Result<PickedFile, String> {
+    let mut start = Vec::new();
+    (&mut file)
+        .take(2)
+        .read_to_end(&mut start)
+        .and_then(|_| file.rewind())
+        .map_err(|error| error.to_string())?;
+    if start == b"PK" {
+        let opened = open_archive(BufReader::new(file)).ok_or(NOT_AN_ARCHIVE)?;
+        return Ok(opened.file);
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_PROGRESS_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() > MAX_PROGRESS_BYTES {
+        return Err(NOT_AN_ARCHIVE.into());
+    }
+    let text = String::from_utf8(bytes).map_err(|_| NOT_AN_ARCHIVE)?;
+    Ok(PickedFile {
+        // The mark some editors put in front isn't JSON.
+        progress: text.strip_prefix('\u{feff}').unwrap_or(&text).to_string(),
+        photos: None,
+    })
+}
+
+/// The archive last picked, with what the page was told of it. Only its path is kept, so that the
+/// page never names one.
+#[derive(Default)]
+pub struct PickedArchive(Mutex<Option<(PathBuf, PickedFile)>>);
+
+impl PickedArchive {
+    /// Reads a file the player picked. From then on the one picked before is forgotten, also
+    /// when this one can't be used.
+    pub fn read(&self, path: &Path) -> Result<PickedFile, String> {
+        // Held while reading: a file picked later waits, so it is also the one that is kept.
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *kept = None;
+        let file = read_picked(open_file(path)?)?;
+        if file.photos.is_some() {
+            *kept = Some((path.to_path_buf(), file.clone()));
+        }
+        Ok(file)
+    }
+
+    /// Writes the photos of the picked archive and returns how many were new. The player agreed
+    /// to what the file held when it was picked, so one that holds something else by now is
+    /// refused.
+    pub fn import_photos(&self, photos_dir: &Path) -> Result<usize, String> {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (path, picked) = kept.as_ref().ok_or("nothing-picked")?;
+        let file = open_file(path)?;
+        let size = file.metadata().map_err(|error| error.to_string())?.len();
+        let opened = open_archive(BufReader::new(file))
+            .filter(|opened| opened.file == *picked)
+            .ok_or("file-changed")?;
+        import_photos_from(opened, size, photos_dir)
+    }
+}
+
+fn open_file(path: &Path) -> Result<File, String> {
+    File::open(path).map_err(|error| match error.kind() {
+        ErrorKind::NotFound => "file-gone".into(),
+        _ => error.to_string(),
+    })
 }
 
 /// Writes the photos the archive's progress lists and returns how many were new. It asks the
 /// archive for those names instead of going through its entries, so a path in it is never
 /// used. After a failure the photos it wrote are deleted again.
-pub fn import_photos_from(bytes: &[u8], photos_dir: &Path) -> Result<usize, String> {
-    let (mut archive, _, listed) = open_archive(bytes).ok_or(NOT_AN_ARCHIVE)?;
+fn import_photos_from<R: Read + Seek>(
+    opened: OpenArchive<R>,
+    archive_size: u64,
+    photos_dir: &Path,
+) -> Result<usize, String> {
+    let mut archive = opened.archive;
     // WebP hardly gets smaller in a .zip, so photos that add up to far more than the whole
     // archive are there to fill the disk.
-    let mut budget = bytes.len().saturating_mul(2);
+    let mut budget = archive_size.saturating_mul(2);
     let mut written = Vec::new();
-    for name in listed {
+    for name in opened.listed {
         // Only names without a photo go on, so what is deleted below was never the player's.
         if has_photo(photos_dir, &name) {
             continue;
@@ -176,13 +266,13 @@ pub fn import_photos_from(bytes: &[u8], photos_dir: &Path) -> Result<usize, Stri
 
 /// Writes one photo of the archive, false when the archive doesn't have it. Its size is taken
 /// from `budget`, the bytes all photos may still add up to.
-fn import_photo(
-    archive: &mut Archive,
+fn import_photo<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
     photos_dir: &Path,
     name: &str,
-    budget: &mut usize,
+    budget: &mut u64,
 ) -> Result<bool, String> {
-    let limit = MAX_PHOTO_BYTES.min(*budget);
+    let limit = (MAX_PHOTO_BYTES as u64).min(*budget) as usize;
     let photo = match read_entry(archive, &entry_name(name), limit) {
         Ok(Some(photo)) => photo,
         Ok(None) => return Ok(false),
@@ -190,7 +280,7 @@ fn import_photo(
         Err(_) => return Err("damaged-photo".into()),
     };
     write_photo(photos_dir, name, &photo)?;
-    *budget -= photo.len();
+    *budget -= photo.len() as u64;
     Ok(true)
 }
 
@@ -209,14 +299,31 @@ pub fn export_progress(
     export_to(&downloads, &file_name, &contents, &photos_dir, &photos)
 }
 
+/// Lets the player pick an export or a .json, and reads it. None when they cancel, which leaves
+/// the file picked before as it was. Async, so that the dialog doesn't wait on the main thread.
 #[tauri::command(async)]
-pub fn read_progress_archive(request: Request<'_>) -> Result<ArchiveInfo, String> {
-    read_archive(raw_body(&request)?)
+pub fn pick_progress_file(
+    app: AppHandle,
+    window: WebviewWindow,
+    picked: State<'_, PickedArchive>,
+) -> Result<Option<PickedFile>, String> {
+    let dialog = app.dialog().file().set_parent(&window);
+    let Some(path) = dialog
+        .set_title("Import progress file")
+        .add_filter("Progress export", &["zip", "json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|error| error.to_string())?;
+    picked.read(&path).map(Some)
 }
 
 #[tauri::command(async)]
-pub fn import_photos(app: AppHandle, request: Request<'_>) -> Result<(), String> {
-    import_photos_from(raw_body(&request)?, &data_dir(&app)?.join(PHOTOS_DIR)).map(|_| ())
+pub fn import_photos(app: AppHandle, picked: State<'_, PickedArchive>) -> Result<(), String> {
+    picked
+        .import_photos(&data_dir(&app)?.join(PHOTOS_DIR))
+        .map(|_| ())
 }
 
 #[cfg(test)]
@@ -224,6 +331,7 @@ mod tests {
     use super::*;
     use crate::photos::tests::{FIRST, SECOND, THIRD, progress_with, webp};
     use std::fs;
+    use std::io::Cursor;
     use std::path::PathBuf;
     use tempfile::TempDir;
 
@@ -268,6 +376,24 @@ mod tests {
         (data, photos)
     }
 
+    /// Picks a file with these bytes, as the player does, and tells what the app learns of it.
+    fn pick(bytes: &[u8]) -> Result<PickedFile, String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("picked");
+        fs::write(&path, bytes).unwrap();
+        PickedArchive::default().read(&path)
+    }
+
+    /// Picks an archive with these bytes and takes its photos out.
+    fn import(bytes: &[u8], photos_dir: &Path) -> Result<usize, String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("picked");
+        fs::write(&path, bytes).unwrap();
+        let picked = PickedArchive::default();
+        picked.read(&path)?;
+        picked.import_photos(photos_dir)
+    }
+
     fn names_in(dir: &Path) -> Vec<String> {
         let Ok(entries) = fs::read_dir(dir) else {
             return Vec::new();
@@ -291,12 +417,12 @@ mod tests {
         assert_eq!(write_archive(file, &progress, &photos, &names).unwrap(), 1);
 
         let bytes = fs::read(&path).unwrap();
-        let info = read_archive(&bytes).unwrap();
+        let info = pick(&bytes).unwrap();
         assert_eq!(info.progress, progress);
-        assert_eq!(info.photos, [FIRST]);
+        assert_eq!(info.photos.unwrap(), [FIRST]);
 
         let (_target, imported) = import_dir();
-        assert_eq!(import_photos_from(&bytes, &imported).unwrap(), 1);
+        assert_eq!(import(&bytes, &imported).unwrap(), 1);
         assert_eq!(fs::read(imported.join(FIRST)).unwrap(), webp(b"a photo"));
         assert_eq!(names_in(&imported), [FIRST]);
     }
@@ -315,7 +441,7 @@ mod tests {
         let (_data, photos) = import_dir();
         fs::create_dir(&photos).unwrap();
         fs::write(photos.join(FIRST), webp(b"mine")).unwrap();
-        assert_eq!(import_photos_from(&bytes, &photos).unwrap(), 1);
+        assert_eq!(import(&bytes, &photos).unwrap(), 1);
         assert_eq!(fs::read(photos.join(FIRST)).unwrap(), webp(b"mine"));
         assert_eq!(fs::read(photos.join(SECOND)).unwrap(), webp(b"new"));
     }
@@ -330,10 +456,15 @@ mod tests {
             ],
             deflated(),
         );
-        assert!(read_archive(&good).is_ok());
-        let bad: [(&str, Vec<u8>); 6] = [
-            ("text", progress.clone().into_bytes()),
-            ("nothing", Vec::new()),
+        assert!(pick(&good).is_ok());
+        let bad: [(&str, Vec<u8>); 7] = [
+            ("bytes that are no text", vec![0xff, 0xfe, 0]),
+            ("a progress file that is too long", {
+                let mut long = progress.clone().into_bytes();
+                long.resize(MAX_PROGRESS_BYTES + 1, b' ');
+                long
+            }),
+            ("only its start", b"PK".to_vec()),
             (
                 "no progress.json",
                 zip_of(&[("readme.txt", b"hello")], deflated()),
@@ -351,12 +482,12 @@ mod tests {
         for (what, bytes) in bad {
             let (data, photos) = import_dir();
             assert_eq!(
-                read_archive(&bytes).unwrap_err(),
+                pick(&bytes).unwrap_err(),
                 "not-a-progress-archive",
                 "{what}"
             );
             assert_eq!(
-                import_photos_from(&bytes, &photos).unwrap_err(),
+                import(&bytes, &photos).unwrap_err(),
                 "not-a-progress-archive",
                 "{what}"
             );
@@ -380,9 +511,9 @@ mod tests {
             ],
             stored(),
         );
-        assert_eq!(read_archive(&bytes).unwrap().photos, [FIRST]);
+        assert_eq!(pick(&bytes).unwrap().photos.unwrap(), [FIRST]);
         let (data, photos) = import_dir();
-        assert_eq!(import_photos_from(&bytes, &photos).unwrap(), 1);
+        assert_eq!(import(&bytes, &photos).unwrap(), 1);
         assert_eq!(names_in(&photos), [FIRST]);
         assert_eq!(names_in(data.path()), ["photos"]);
     }
@@ -406,7 +537,7 @@ mod tests {
         );
         for (bytes, reason) in [(changed, "damaged-photo"), (not_webp, "not-webp")] {
             let (_data, photos) = import_dir();
-            assert_eq!(import_photos_from(&bytes, &photos).unwrap_err(), reason);
+            assert_eq!(import(&bytes, &photos).unwrap_err(), reason);
             assert!(names_in(&photos).is_empty());
         }
     }
@@ -424,7 +555,7 @@ mod tests {
         let (_data, photos) = import_dir();
         fs::create_dir(&photos).unwrap();
         fs::write(photos.join(FIRST), [0; 4096]).unwrap();
-        assert_eq!(import_photos_from(&bytes, &photos).unwrap(), 1);
+        assert_eq!(import(&bytes, &photos).unwrap(), 1);
         assert_eq!(fs::read(photos.join(FIRST)).unwrap(), webp(b"whole"));
     }
 
@@ -444,7 +575,7 @@ mod tests {
         let (_data, photos) = import_dir();
         fs::create_dir(&photos).unwrap();
         fs::write(photos.join(SECOND), webp(b"mine")).unwrap();
-        assert_eq!(import_photos_from(&bytes, &photos).unwrap_err(), "not-webp");
+        assert_eq!(import(&bytes, &photos).unwrap_err(), "not-webp");
         assert_eq!(names_in(&photos), [SECOND]);
         assert_eq!(fs::read(photos.join(SECOND)).unwrap(), webp(b"mine"));
     }
@@ -455,10 +586,10 @@ mod tests {
         big_progress.resize(MAX_PROGRESS_BYTES + 1, b' ');
         let bytes = zip_of(&[("progress.json", &big_progress)], deflated());
         assert!(bytes.len() < 1024 * 1024);
-        assert_eq!(read_archive(&bytes).unwrap_err(), "not-a-progress-archive");
+        assert_eq!(pick(&bytes).unwrap_err(), "not-a-progress-archive");
         big_progress.pop();
         let bytes = zip_of(&[("progress.json", &big_progress)], deflated());
-        assert!(read_archive(&bytes).is_ok());
+        assert!(pick(&bytes).is_ok());
 
         // Within the limit of one photo, but far more than an archive this small can hold.
         let progress = progress_with(&[FIRST]);
@@ -470,7 +601,7 @@ mod tests {
             deflated(),
         );
         let (_data, photos) = import_dir();
-        assert_eq!(import_photos_from(&bytes, &photos).unwrap_err(), "too-big");
+        assert_eq!(import(&bytes, &photos).unwrap_err(), "too-big");
         assert!(names_in(&photos).is_empty());
     }
 
@@ -491,7 +622,7 @@ mod tests {
             .unwrap();
         bytes[directory - 1] = 1;
         let (_data, photos) = import_dir();
-        assert_eq!(import_photos_from(&bytes, &photos).unwrap_err(), "too-big");
+        assert_eq!(import(&bytes, &photos).unwrap_err(), "too-big");
         assert!(names_in(&photos).is_empty());
     }
 
@@ -511,7 +642,7 @@ mod tests {
         let huge = 0xffff_fff0_u32.to_le_bytes().repeat(2);
         assert_eq!(replace_all(&mut bytes, &sizes, &huge), 2);
         let (_data, photos) = import_dir();
-        assert!(import_photos_from(&bytes, &photos).is_err());
+        assert!(import(&bytes, &photos).is_err());
         assert!(names_in(&photos).is_empty());
     }
 
@@ -530,7 +661,7 @@ mod tests {
             replace_all(&mut bytes, b"progress.jsoX", b"progress.json"),
             2
         );
-        assert_eq!(read_archive(&bytes).unwrap_err(), "not-a-progress-archive");
+        assert_eq!(pick(&bytes).unwrap_err(), "not-a-progress-archive");
     }
 
     #[test]
@@ -548,8 +679,8 @@ mod tests {
         assert_eq!((first.missing, second.missing), (0, 0));
         assert!(first.path.ends_with("a.zip"));
         assert!(second.path.ends_with("a (2).zip"));
-        let info = read_archive(&fs::read(second.path).unwrap()).unwrap();
-        assert_eq!(info.photos, [FIRST]);
+        let info = pick(&fs::read(second.path).unwrap()).unwrap();
+        assert_eq!(info.photos.unwrap(), [FIRST]);
     }
 
     #[test]
@@ -590,9 +721,9 @@ mod tests {
         let exported = export_to(data.path(), "a.zip", &progress, &photos, &names).unwrap();
         assert_eq!(exported.missing, 1);
         let bytes = fs::read(exported.path).unwrap();
-        assert_eq!(read_archive(&bytes).unwrap().photos, [SECOND]);
+        assert_eq!(pick(&bytes).unwrap().photos.unwrap(), [SECOND]);
         let (_target, imported) = import_dir();
-        assert_eq!(import_photos_from(&bytes, &imported).unwrap(), 1);
+        assert_eq!(import(&bytes, &imported).unwrap(), 1);
     }
 
     #[test]
@@ -605,7 +736,92 @@ mod tests {
         let exported =
             export_to(data.path(), "a.zip", &progress, &photos, &[FIRST.into()]).unwrap();
         assert_eq!(exported.missing, 1);
-        let info = read_archive(&fs::read(exported.path).unwrap()).unwrap();
-        assert!(info.photos.is_empty());
+        let info = pick(&fs::read(exported.path).unwrap()).unwrap();
+        assert!(info.photos.unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_json_is_picked_as_it_is() {
+        // The page judges its text, so anything that is text goes through.
+        for text in [progress_with(&[FIRST]).as_str(), "", "P", "holiday"] {
+            let picked = pick(text.as_bytes()).unwrap();
+            assert_eq!(picked.progress, text);
+            assert_eq!(picked.photos, None);
+        }
+        // Windows' own editor can put a mark in front, which JSON doesn't allow.
+        assert_eq!(pick(b"\xef\xbb\xbf{}").unwrap().progress, "{}");
+        let longest = vec![b' '; MAX_PROGRESS_BYTES];
+        assert_eq!(pick(&longest).unwrap().progress.len(), MAX_PROGRESS_BYTES);
+    }
+
+    /// An archive with these photos, all with the same content.
+    fn archive_of(names: &[&str], content: &[u8]) -> Vec<u8> {
+        let progress = progress_with(names);
+        let photo = webp(content);
+        let entries = names
+            .iter()
+            .map(|name| photo_entry(name))
+            .collect::<Vec<_>>();
+        let mut all: Vec<(&str, &[u8])> = vec![("progress.json", progress.as_bytes())];
+        all.extend(
+            entries
+                .iter()
+                .map(|entry| (entry.as_str(), photo.as_slice())),
+        );
+        zip_of(&all, stored())
+    }
+
+    #[test]
+    fn without_a_picked_archive_no_photos_come_in() {
+        let (data, photos) = import_dir();
+        let path = data.path().join("picked");
+        let picked = PickedArchive::default();
+        assert_eq!(picked.import_photos(&photos).unwrap_err(), "nothing-picked");
+
+        // What was picked before doesn't count once something else was, whatever that is.
+        for later in [b"{}".as_slice(), b"PK, but no archive"] {
+            fs::write(&path, archive_of(&[FIRST], b"photo")).unwrap();
+            picked.read(&path).unwrap();
+            let other = data.path().join("other");
+            fs::write(&other, later).unwrap();
+            let _ = picked.read(&other);
+            assert_eq!(picked.import_photos(&photos).unwrap_err(), "nothing-picked");
+        }
+        picked.read(&path).unwrap();
+        assert!(picked.read(&data.path().join("no such file")).is_err());
+        assert_eq!(picked.import_photos(&photos).unwrap_err(), "nothing-picked");
+        assert!(names_in(&photos).is_empty());
+    }
+
+    #[test]
+    fn a_picked_archive_that_is_gone_or_changed_brings_nothing() {
+        let (data, photos) = import_dir();
+        let path = data.path().join("picked.zip");
+        let original = archive_of(&[FIRST], b"photo");
+        fs::write(&path, &original).unwrap();
+        let picked = PickedArchive::default();
+        picked.read(&path).unwrap();
+
+        // The player agreed to another progress, or to more photos, than these hold.
+        let progress = progress_with(&[FIRST]);
+        let without_photo = zip_of(&[("progress.json", progress.as_bytes())], stored());
+        for changed in [
+            archive_of(&[FIRST, SECOND], b"photo"),
+            without_photo,
+            original[..original.len() / 2].to_vec(),
+            b"{}".to_vec(),
+            Vec::new(),
+        ] {
+            fs::write(&path, changed).unwrap();
+            assert_eq!(picked.import_photos(&photos).unwrap_err(), "file-changed");
+        }
+        fs::remove_file(&path).unwrap();
+        assert_eq!(picked.import_photos(&photos).unwrap_err(), "file-gone");
+        assert_eq!(names_in(data.path()), Vec::<String>::new());
+
+        // Back as it was, it can be tried again without picking it again.
+        fs::write(&path, &original).unwrap();
+        assert_eq!(picked.import_photos(&photos).unwrap(), 1);
+        assert_eq!(picked.import_photos(&photos).unwrap(), 0);
     }
 }

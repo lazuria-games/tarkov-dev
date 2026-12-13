@@ -9,19 +9,10 @@ import { emptyTrackerData } from "../tracker/types";
 import { defaultViews } from "../views/types";
 import SettingsDialog from "./SettingsDialog";
 
-// The Tauri boundary is faked at `invoke`: the archive reader answers what `archive` holds.
-const invoke = rs.hoisted(() => rs.fn<(command: string, bytes: Uint8Array) => Promise<unknown>>());
+// The Tauri boundary is faked at `invoke`: its answer is the file the player picks.
+const invoke = rs.hoisted(() => rs.fn<(command: string) => Promise<unknown>>());
 rs.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (name: string) => name }));
 rs.mock("@tauri-apps/api/path", () => ({}));
-
-// jsdom's blobs can't be read this way.
-Blob.prototype.arrayBuffer ??= function (this: Blob) {
-    return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as ArrayBuffer);
-        reader.readAsArrayBuffer(this);
-    });
-};
 
 beforeEach(() => {
     invoke.mockReset();
@@ -87,24 +78,18 @@ function renderDialog(overrides: Partial<Parameters<typeof SettingsDialog>[0]> =
     return props;
 }
 
-function pickProgressFile(bytes: Uint8Array<ArrayBuffer>, name: string) {
-    const input = screen.getByLabelText("Import progress file…") as HTMLInputElement;
-    fireEvent.change(input, { target: { files: [new File([bytes], name)] } });
-}
+const pickButton = () => screen.getByRole("button", { name: "Import progress file…" }) as HTMLButtonElement;
 
-async function chooseProgressFile(file: PersistedFile) {
-    pickProgressFile(new TextEncoder().encode(serializePersisted(file)), "progress.json");
-    return screen.findByRole("button", { name: "Replace" });
+// Picks a .json, or an exported .zip with the photos of these ids.
+async function choose(file: PersistedFile, photoIds: string[] | null) {
+    const photos = photoIds?.map((id) => `${id}.webp`) ?? null;
+    invoke.mockResolvedValue({ progress: serializePersisted(file), photos });
+    fireEvent.click(pickButton());
+    await waitFor(() => expect(pickButton().disabled).toBe(false));
+    return replaceButton();
 }
-
-const ZIP = new Uint8Array([0x50, 0x4b, 3, 4]);
-
-// An exported .zip with the file and the photos of these ids.
-async function chooseArchive(file: PersistedFile, photoIds: string[]) {
-    invoke.mockResolvedValue({ progress: serializePersisted(file), photos: photoIds.map((id) => `${id}.webp`) });
-    pickProgressFile(ZIP, "export.zip");
-    return screen.findByRole("button", { name: "Replace" });
-}
+const chooseProgressFile = (file: PersistedFile) => choose(file, null);
+const chooseArchive = (file: PersistedFile, photoIds: string[]) => choose(file, photoIds);
 
 const replaceButton = () => screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement;
 const promptText = () => screen.getByText(/^Replace all progress with this file\?/).textContent;
@@ -132,7 +117,7 @@ test("replace exports the current progress before replacing it", async () => {
     fireEvent.click(await chooseProgressFile(incoming));
     expect(await screen.findByText(/^Replaced\./)).toBeTruthy();
     expect(calls).toEqual(["export", "replace"]);
-    expect(props.onReplaceProgress).toHaveBeenCalledWith({ file: incoming, archive: null, missing: 0 });
+    expect(props.onReplaceProgress).toHaveBeenCalledWith({ file: incoming, archive: false, missing: 0 });
     expect(screen.getByText(/^Replaced\./).textContent).toBe(
         "Replaced. Your previous progress is in C:\\Users\\me\\Downloads\\backup.zip.",
     );
@@ -194,7 +179,7 @@ test("photos come in before the progress is replaced", async () => {
     });
     fireEvent.click(await chooseArchive(withPhotos, [photo(1).id]));
     await waitFor(() => expect(calls).toEqual(["export", "replace"]));
-    expect(props.onReplaceProgress).toHaveBeenCalledWith({ file: withPhotos, archive: ZIP, missing: 2 });
+    expect(props.onReplaceProgress).toHaveBeenCalledWith({ file: withPhotos, archive: true, missing: 2 });
     expect(screen.getByText("Replacing…")).toBeTruthy();
     expect(screen.queryByText(/^Replaced/)).toBeNull();
     expect((screen.getByLabelText("Game logs folder") as HTMLInputElement).value).toBe(DEFAULT_LOGS_DIR);
@@ -232,10 +217,10 @@ test("while it replaces, nothing else can be started and the dialog stays open",
     });
     fireEvent.click(await chooseArchive(withPhotos, []));
     fireEvent.click(replaceButton());
-    for (const name of ["Replace", "Keep current", "Cancel", "Save", "Export progress"]) {
+    for (const name of ["Replace", "Keep current", "Cancel", "Save", "Export progress", "Import progress file…"]) {
         expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
     }
-    for (const name of ["Import Quest Viewer progress…", "Import Hideout Viewer progress…", "Import progress file…"]) {
+    for (const name of ["Import Quest Viewer progress…", "Import Hideout Viewer progress…"]) {
         expect((screen.getByLabelText(name) as HTMLInputElement).disabled).toBe(true);
     }
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
@@ -260,9 +245,35 @@ test("another file picked takes the place of the first, also when it can't be us
     renderDialog();
     await chooseProgressFile(incoming);
     invoke.mockRejectedValue("not-a-progress-archive");
-    pickProgressFile(ZIP, "holiday.zip");
+    fireEvent.click(pickButton());
     expect(await screen.findByText("This file is not a progress export from this app, or it is damaged.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+});
+
+test("cancelling the dialog leaves the file picked before, and what was said", async () => {
+    const onExport = rs.fn(async () => ({ path: BACKUP, missing: 0 }));
+    onExport.mockRejectedValueOnce(new Error("disk full"));
+    const props = renderDialog({ onExport });
+    fireEvent.click(await chooseArchive(withPhotos, [photo(1).id]));
+    const failed = "Backup export failed, nothing was replaced: disk full";
+    await screen.findByText(failed);
+
+    let cancel: (nothing: null) => void = () => {};
+    invoke.mockReturnValue(new Promise((resolve) => (cancel = resolve)));
+    fireEvent.click(pickButton());
+    expect(screen.getByText("Waiting for the file…")).toBeTruthy();
+    expect(screen.queryByText(failed)).toBeNull();
+    // One at a time: the file being picked may take this one's place.
+    for (const button of [pickButton(), replaceButton()]) {
+        expect(button.disabled).toBe(true);
+    }
+    cancel(null);
+    expect(await screen.findByText(failed)).toBeTruthy();
+    expect(screen.queryByText("Waiting for the file…")).toBeNull();
+
+    fireEvent.click(replaceButton());
+    await screen.findByText(/^Replaced\./);
+    expect(props.onReplaceProgress).toHaveBeenCalledWith({ file: withPhotos, archive: true, missing: 2 });
 });
 
 test("the export says how many photos were missing", async () => {

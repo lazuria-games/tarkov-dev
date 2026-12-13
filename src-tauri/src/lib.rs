@@ -13,6 +13,8 @@ pub fn run() {
                 .open_js_links_on_click(false)
                 .build(),
         )
+        // Used from Rust only, so no capability lets the page open dialogs.
+        .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("photo", |context, request, responder| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -25,6 +27,7 @@ pub fn run() {
             });
         })
         .manage(game_files::ReadRoots::default())
+        .manage(archive::PickedArchive::default())
         .invoke_handler(tauri::generate_handler![
             game_files::set_read_roots,
             game_files::list_dir,
@@ -36,7 +39,7 @@ pub fn run() {
             photos::save_photo,
             photos::clean_photos,
             archive::export_progress,
-            archive::read_progress_archive,
+            archive::pick_progress_file,
             archive::import_photos,
         ])
         .setup(|app| {

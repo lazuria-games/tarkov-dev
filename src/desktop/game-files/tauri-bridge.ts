@@ -70,14 +70,18 @@ export function exportProgress(
     return invoke("export_progress", { fileName, contents, photos: photoIds.map(photoFileName) });
 }
 
-// Looks inside an exported .zip without writing anything; photos are the ids it holds.
-// Rejects with "not-a-progress-archive".
-export async function readProgressArchive(bytes: Uint8Array): Promise<{ progress: string; photos: string[] }> {
-    const archive = await invoke<{ progress: string; photos: string[] }>("read_progress_archive", bytes);
-    return { progress: archive.progress, photos: archive.photos.map((name) => name.replace(/\.webp$/, "")) };
+// Lets the player pick an exported .zip or a .json, whose bytes stay in Rust: the page could pass
+// hundreds of MB only by stopping the window. Resolves with the progress text and the ids of the
+// photos the .zip holds, null for a .json; null when the player cancelled. Rejects with
+// "not-a-progress-archive", "file-gone" or the system's message.
+export async function pickProgressFile(): Promise<{ progress: string; photos: string[] | null } | null> {
+    const picked = await invoke<{ progress: string; photos: string[] | null } | null>("pick_progress_file");
+    return picked && { ...picked, photos: picked.photos?.map((name) => name.replace(/\.webp$/, "")) ?? null };
 }
 
-// Writes the photos of an exported .zip to the app's photos folder.
-export function importPhotos(bytes: Uint8Array): Promise<void> {
-    return invoke("import_photos", bytes);
+// Writes the photos of the .zip picked last to the app's photos folder, all of them or none. Rejects
+// with "nothing-picked", "file-gone", "file-changed", "too-big", "not-webp", "damaged-photo" or the
+// system's message.
+export function importPhotos(): Promise<void> {
+    return invoke("import_photos");
 }
