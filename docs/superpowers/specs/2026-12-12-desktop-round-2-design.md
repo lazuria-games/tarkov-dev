@@ -219,7 +219,7 @@ still decided by the quest's state and the pin overrides.
 
 - All 502 quests have a `wikiLink`.
 - Photos on the wiki's image server load and can be copied from `http://localhost:1420`: 0.26 to 0.52 MB each,
-  served as WebP. Not yet tried in the app's own window, whose address is another one: **try it first**.
+  served as WebP. The same works in the app's own window (`http://tauri.localhost`).
 - A thumbnail's address on the wiki is the full photo's plus `/scale-to-width-down/<n>`.
 - Spawns, containers, loose loot, stationary guns and BTR stops have no id. Extracts, locks and switches
   have one, but it differs between variants of a map (Factory and Night Factory), while their positions match.
@@ -290,8 +290,8 @@ Shooting Cans
 | One pin of an objective | objective id, map and position |
 | Any other pin | map, kind of pin and position |
 
-- Positions are compared to the centimeter. Variants count as one map, so a photo from Factory shows on Night Factory
-  when the pin stands in the same spot.
+- Two positions within 5 cm on each axis are the same one. Variants count as one map, so a photo from Factory shows on
+  Night Factory when the pin stands in the same spot. Their transits don't (1 to 1.4 m apart, Ground Zero's 6.8 m).
 - The kinds are spawn, container, loose loot, stationary gun, BTR stop, transit, extract (one kind per faction), lock, switch
   and hazard. Pins of the same kind on the very same spot share their photos: they can't be told apart on the map either.
 - When a pin is no longer in the game's data, its photos move to **Settings → Photos without a place (N)**, with the name
@@ -330,9 +330,10 @@ Shooting Cans
 
 - `react-markdown` with `remark-gfm` (MIT): shows the notes. Chosen over `marked`, which needs a second library to be safe.
 - `tauri-plugin-opener`: opens the browser, `http` and `https` addresses only.
+- `tauri-plugin-dialog`: the window to pick the file to import, opened by Rust. The page can't call it.
 - The Rust `zip` crate: writes and reads the export.
 
-All three are used by the app alone and must not end up in the website's build.
+All of them are used by the app alone and must not end up in the website's build.
 
 ### Limits for the builder
 
@@ -349,3 +350,18 @@ All three are used by the app alone and must not end up in the website's build.
 - A photo added on one pin of an objective shows on that pin only, not on all of them.
 - Photos keep the order they were added in.
 - Full screen shows the popups and the photo beside the pin, but not the large view or the Undo message.
+
+### Settled while building (2026-12-13)
+
+- **Same spot:** the game's data puts the same extract, lock or gun of two variants up to 1 cm apart, and spawns up to 5 cm. No
+  two pins of one kind are that close by chance.
+- **Import reads from the disk.** A file that goes through the page passes to Rust 1 KB at a time, and from some 200 MB on the app
+  hung for good. So Rust asks for the file and reads it. Photos one by one are small enough (46 ms for 2 MB).
+- **A photo that arrives while a progress is being replaced** (a slow address, or Undo) is kept in the new one, as the backup was
+  already written without it. Log events are kept too, as they always were.
+- Replace waits until the photo files were cleaned at the start of the app, or that could delete the photos brought in.
+- While typing a note, the file is saved at most 2 seconds after a change.
+- Photos of a pin under another pin can't be pointed at until the map is zoomed in.
+- A photo shown by address only may send that site's own cookies. The app has no logins, so there are none worth protecting.
+- **Known limit:** the page draws its pins again after a tick, a star or new data, which closes an open popup. An address typed but not
+  added is lost then; a photo on its way is not.
