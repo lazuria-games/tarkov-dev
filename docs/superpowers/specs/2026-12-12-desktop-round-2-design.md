@@ -1,6 +1,6 @@
 # Desktop companion, round 2: design
 
-Date: 2026-12-12 · Status: roadmap and Stages 1 to 3 approved by the player 2026-12-12 · Branch `feat/desktop-companion`
+Date: 2026-12-12 · Status: roadmap and Stages 1 to 3 approved by the player 2026-12-12; Stage 4 waiting for approval · Branch `feat/desktop-companion`
 
 Builds on `2026-12-11-desktop-companion-design.md`. Its goals, non-goals and anti-goals still hold.
 
@@ -371,3 +371,113 @@ All of them are used by the app alone and must not end up in the website's build
 - A photo shown by address only may send that site's own cookies. The app has no logins, so there are none worth protecting.
 - **Known limit:** the page draws its pins again after a tick, a star or new data, which closes an open popup. An address typed but not
   added is lost then; a photo on its way is not.
+
+## Stage 4: quest graph
+
+Status: waiting for the player's approval. Mockup with the real quests and an invented progress: `2026-12-13-quest-graph-mockup.png`.
+
+### Goals
+
+- See every quest at once, what each one needs and what it unlocks, and move around freely.
+- Click a quest in the list: the graph shows it among its neighbours. Click it in the graph: the list shows it.
+- Keep the graph out of the way when it isn't wanted.
+
+### Non-goals
+
+- Changing progress from the graph. Clicking a quest brings its row, which has all the controls.
+- Moving boxes by hand, or saving a picture of the graph.
+- Counting progress towards a gate (see Gates).
+- Filtering the graph. The list's filters and search act on the list only.
+
+### Approaches considered
+
+| | How | Trade-off |
+|---|---|---|
+| **The camera moves in the full graph (chosen by the player)** | One picture; a click zooms in on a quest and dims the rest | The whole is always there; far neighbours may need a drag or a zoom out |
+| The graph changes | A click draws only the quest and two steps each way | Always readable; the player loses sight of the whole |
+
+Measured on the earlier layout: for 2 of 3 quests with links, everything up to two steps away fits on the screen at a readable size.
+
+Drawing uses **cytoscape** (MIT, no dependencies), as the earlier graph did.
+
+### The page
+
+```
+▾ Quest graph                                      [−] [+] [Show all]
+┌────────────────────────────────────────────────────────────────────┐
+│ Prapor      ▭ ▭ ─ ▭ ─ ⬡ ─ ▭                                        │
+│ Therapist   ▭ ─ ▭ ─ ▭                                              │
+└────────────────────────────────────────────────────────────────────┘
+  ■ Locked ■ Available ■ Accepted ■ Ready ■ Turned in ■ Failed   ⬡ … 
+═══════════════════════════ drag to resize ═══════════════════════════
+Group by [Map ▾]  State [Active ▾] …          (filters and list scroll)
+▾ From the graph (1)
+```
+
+- **The graph sits above the filters and the list**, and stays while they scroll. Its lower edge can be dragged, or moved with the arrow
+  keys. It opens 400 px high. Graph and list each keep at least 160 px.
+- Its header opens and closes it like the other sections. The app remembers the height and whether it is open. Both go in the saved
+  progress, beside the quest view; a file without them opens with the defaults, so the file version stays at 5.
+- **The place is kept while the app is open:** going to the map and back finds the same zoom and the same quest chosen. After a restart
+  the graph shows everything again.
+
+### What it shows
+
+- **One band per trader**, in the game's order, later traders last. Trader names keep their size at any zoom and stay in sight.
+- **Left to right is progress:** a quest is always to the right of what it needs.
+- **All quests of the player's faction**, as in the list (480 today), whatever the filters say.
+- **Each box** has the quest's name, its trader's color on the border and its state as its fill, with the same states as the list. Zoomed
+  out, the names are too small to read and only colors show. ★ marks tracked quests, ✓ the ones turned in.
+- **Lines** go from what is needed to what it unlocks: solid for "complete", dotted where accepting is enough, red and dashed for "must
+  have failed". Where completing is one of several ways, the line is solid.
+- **Pointing at a quest** shows its full name, trader and state, and what else the data says it needs: player level, trader loyalty or
+  reputation, or talking to a trader. The app doesn't know the player's level or loyalty, so "Available" ignores them, as in the list.
+
+### Gates
+
+tarkov.dev links few quests to each other: 222 links, and 243 of 502 quests with none. What is missing is "complete N quests of this
+trader at this loyalty level", which 168 quests need. Each such condition is a **gate**: a hexagon, "3 quests · LL2", with lines to the
+quests it opens. With gates, 96 quests have no line; they stand at the start of their trader's band.
+
+- The condition and its number come from json.tarkov.dev (`otherRequirements`, type `globalVariable`). **The loyalty level doesn't: it comes
+  from the wiki** and goes in a small table in the code, one line per counter (27). A counter the table doesn't know reads "3 quests".
+- A gate doesn't say how many are done. Which quests count is only a guess from the wiki, not confirmed in the game.
+- Gates of a trader stand in the order of their loyalty level and number, without lines between them.
+- Clicking a gate lights it and the quests it opens. The list stays as it is.
+
+### Choosing a quest
+
+- **From the list:** opening a quest's row moves the graph to it. Stars, labels and other controls in the row don't, nor does closing it.
+  If the graph is closed it stays closed, and shows that quest when opened.
+- **From the graph:** the quest appears open and outlined in a section on top of the list, "From the graph", and the list scrolls to the
+  top. This works as "From the map" does, so a filter never hides it. There is one such section: the latest click wins.
+- **From the map:** a quest's name clicked in a pin's popup also moves the graph.
+- **In the graph** the quest gets a white border. Everything it needs, back to the start, and everything it leads to stays bright with its
+  lines; the rest is dimmed.
+- **The camera** shows the quest and what is up to two steps away. If that doesn't fit at a readable size (70%), it centers on the quest at
+  that size. It glides there in a third of a second, or jumps if Windows is set to show no animations.
+- **Show all** clears the choice and shows every quest. A click on an empty spot clears the choice and leaves the camera. Both take the
+  "From the graph" section away.
+- Drag to move, wheel to zoom, or − and +.
+
+### How it fits
+
+- `src/desktop/quests/graph/`: one file works out nodes, lines and gates from the loaded quests, one the positions, both without any
+  drawing, so they are tested on their own; one component draws with cytoscape and is loaded only when the graph is open.
+- Positions are worked out in the app from today's data, not stored: new quests show up by themselves.
+- A new state, star or tick only repaints boxes. The graph is built again only when the quests or the faction change, and then it keeps
+  the camera and the chosen quest.
+
+### Constraints
+
+- The website doesn't change and doesn't get the new library.
+- A circle in the data (A needs B, B needs A), a requirement that isn't in the list or an unknown trader must not hang or break the page.
+- The Quests tab without the graph must work if the graph fails: the graph then shows a message in its place.
+- Opening the tab must not become noticeably slower. The graph draws after the list, aim for under half a second.
+- The graph is a picture for the mouse. With the keyboard, the list has everything except the lines.
+
+### Calls made by the builder (correct if wrong)
+
+- The graph is above the list and not beside it: rows need the width for names, labels and badges.
+- Four boxes at most on top of each other in a band, then the next column: the shape that best fits a wide, low area.
+- The filters don't touch the graph.
