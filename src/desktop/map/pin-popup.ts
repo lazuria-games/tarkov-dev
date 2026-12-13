@@ -12,6 +12,13 @@ export type PopupActions = {
     onOpenQuest: (questId: string) => void;
 };
 
+type QuestObjective = { quest: PopupQuest; objective: PopupObjective };
+
+// What each popup's content is about. Quest pins have nothing else that names their objective.
+const objectives = new WeakMap<HTMLElement, QuestObjective>();
+
+export const popupObjective = (content: HTMLElement): QuestObjective | undefined => objectives.get(content);
+
 // Makes the quest's link open the Quests tab and adds the "Done" checkbox.
 export function addPopupControls(
     content: HTMLElement,
@@ -20,6 +27,8 @@ export function addPopupControls(
     objective: PopupObjective,
     actions: PopupActions,
 ): void {
+    objectives.set(content, { quest, objective });
+
     // The page's link leads to a website page the app doesn't have.
     link.setAttribute("href", "#");
     link.removeAttribute("target");

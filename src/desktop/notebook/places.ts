@@ -32,12 +32,11 @@ function groupKey(place: PhotoPlace): string {
     }
 }
 
-export function samePlace(a: PhotoPlace, b: PhotoPlace): boolean {
-    if (groupKey(a) !== groupKey(b)) {
-        return false;
-    }
-    return "position" in a && "position" in b ? sameSpot(a.position, b.position) : true;
-}
+// Of two places of one group.
+const sameInGroup = (a: PhotoPlace, b: PhotoPlace): boolean =>
+    "position" in a && "position" in b ? sameSpot(a.position, b.position) : true;
+
+export const samePlace = (a: PhotoPlace, b: PhotoPlace): boolean => groupKey(a) === groupKey(b) && sameInGroup(a, b);
 
 // The order photos are kept and shown in. Photos pasted together can share their time; the id then
 // decides, so that a photo brought back by Undo lands where it was.
@@ -73,7 +72,7 @@ export function objectivePhotos(photos: Photo[], objectiveId: string): Photo[] {
 
 // A pin shows its own photos and its objective's, but not those of the objective's other pins.
 export function pinPhotos(byPlace: Map<string, Photo[]>, place: PhotoPlace): Photo[] {
-    const own = byPlace.get(groupKey(place))?.filter((photo) => samePlace(photo.place, place)) ?? NO_PHOTOS;
+    const own = byPlace.get(groupKey(place))?.filter((photo) => sameInGroup(photo.place, place)) ?? NO_PHOTOS;
     const shared =
         place.kind === "objectivePin"
             ? (byPlace.get(groupKey({ kind: "objective", objectiveId: place.objectiveId })) ?? NO_PHOTOS)
