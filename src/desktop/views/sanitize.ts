@@ -4,10 +4,12 @@ import {
     defaultViews,
     type FirGroupBy,
     type FirView,
+    type GraphView,
     type MapView,
     type QuestGroupBy,
     type QuestView,
     type Views,
+    MIN_GRAPH_HEIGHT,
 } from "./types";
 
 // Records, not lists: adding a value to a type makes these fail to compile until it is listed here.
@@ -36,6 +38,7 @@ const strings = (value: unknown): string[] =>
 export function sanitizeViews(raw: unknown): Views {
     const root = isPlainObject(raw) ? raw : {};
     const quests = isPlainObject(root.quests) ? root.quests : {};
+    const graph = isPlainObject(root.graph) ? root.graph : {};
     const fir = isPlainObject(root.fir) ? root.fir : {};
     const map = isPlainObject(root.map) ? root.map : {};
     const q = defaultViews.quests;
@@ -49,6 +52,11 @@ export function sanitizeViews(raw: unknown): Views {
         firOnly: typeof quests.firOnly === "boolean" ? quests.firOnly : q.firOnly,
         collapsed: strings(quests.collapsed),
     };
+    const height = Math.round(Number(graph.height));
+    const graphView: GraphView = {
+        open: typeof graph.open === "boolean" ? graph.open : defaultViews.graph.open,
+        height: Number.isFinite(height) && height >= MIN_GRAPH_HEIGHT ? height : defaultViews.graph.height,
+    };
     const firView: FirView = {
         groupBy: oneOf(FIR_GROUP_BY, fir.groupBy, defaultViews.fir.groupBy),
         collapsed: strings(fir.collapsed),
@@ -57,5 +65,5 @@ export function sanitizeViews(raw: unknown): Views {
         panelOpen: typeof map.panelOpen === "boolean" ? map.panelOpen : defaultViews.map.panelOpen,
         collapsed: strings(map.collapsed),
     };
-    return { quests: questView, fir: firView, map: mapView };
+    return { quests: questView, graph: graphView, fir: firView, map: mapView };
 }

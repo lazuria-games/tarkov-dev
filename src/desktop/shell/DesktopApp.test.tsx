@@ -111,6 +111,7 @@ const stored: PersistedFile = {
     fir: { ...emptyFirData, owned: { r: 2 }, categories: { labels: [{ id: "c1", name: "Ammo" }], assigned: {} } },
     views: {
         quests: { ...defaultViews.quests, groupBy: "group", map: "customs", collapsed: ["map:woods"] },
+        graph: { open: false, height: 250 },
         fir: { groupBy: "custom", collapsed: ["cat:keys"] },
         map: { panelOpen: false, collapsed: ["layers"] },
     },
@@ -122,6 +123,7 @@ const replacement: PersistedFile = {
     settings: { logsDir: "F:\\Other", screenshotsDir: null },
     views: {
         quests: { ...defaultViews.quests, groupBy: "trader", trader: "t1" },
+        graph: { open: true, height: 500 },
         fir: { groupBy: "none", collapsed: [] },
         map: { panelOpen: true, collapsed: [] },
     },

@@ -169,6 +169,7 @@ test("round trip", () => {
                 firOnly: true,
                 collapsed: ["map:woods"],
             },
+            graph: { open: false, height: 250 },
             fir: { groupBy: "custom" as const, collapsed: ["cat:keys"] },
             map: { panelOpen: false, collapsed: ["layers"] },
         },

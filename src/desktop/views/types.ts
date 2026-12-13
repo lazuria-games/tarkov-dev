@@ -12,12 +12,17 @@ export type QuestView = {
     collapsed: string[]; // section keys
 };
 
+export type GraphView = { open: boolean; height: number }; // of the drawing, in px
+
+// What the graph and the list below it each keep, however the space is shared.
+export const MIN_GRAPH_HEIGHT = 160;
+
 export type FirGroupBy = "category" | "custom" | "none";
 export type FirView = { groupBy: FirGroupBy; collapsed: string[] };
 
 export type MapView = { panelOpen: boolean; collapsed: string[] }; // collapsed: panel section keys
 
-export type Views = { quests: QuestView; fir: FirView; map: MapView };
+export type Views = { quests: QuestView; graph: GraphView; fir: FirView; map: MapView };
 export const defaultViews: Views = {
     quests: {
         groupBy: "map",
@@ -29,6 +34,7 @@ export const defaultViews: Views = {
         firOnly: false,
         collapsed: [],
     },
+    graph: { open: true, height: 400 },
     fir: { groupBy: "category", collapsed: [] },
     map: { panelOpen: true, collapsed: [] },
 };

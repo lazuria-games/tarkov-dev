@@ -1,7 +1,14 @@
 import { expect, test } from "@rstest/core";
 
 import { sanitizeViews } from "./sanitize";
-import { firViewChanged, mapViewChanged, questViewChanged, viewsLoaded, viewsReducer } from "./viewsSlice";
+import {
+    firViewChanged,
+    graphViewChanged,
+    mapViewChanged,
+    questViewChanged,
+    viewsLoaded,
+    viewsReducer,
+} from "./viewsSlice";
 import { defaultViews } from "./types";
 
 const start = viewsReducer(undefined, viewsLoaded(defaultViews));
@@ -81,4 +88,17 @@ test("names from Object.prototype are not valid groupings", () => {
     expect(sanitizeViews({ quests: { groupBy: "constructor", state: "toString" } }).quests).toEqual(
         defaultViews.quests,
     );
+});
+
+test("the graph's view is saved beside the others", () => {
+    const next = viewsReducer(start, graphViewChanged({ height: 300 }));
+    expect(next.data.graph).toEqual({ open: true, height: 300 });
+    expect(next.data.quests).toBe(start.data.quests);
+});
+
+test("a missing or malformed graph view gives the default", () => {
+    for (const graph of [undefined, 3, { open: "no", height: "x" }, { height: Number.NaN }, { height: -5 }]) {
+        expect(sanitizeViews({ graph }).graph).toEqual({ open: true, height: 400 });
+    }
+    expect(sanitizeViews({ graph: { open: false, height: 250.4 } }).graph).toEqual({ open: false, height: 250 });
 });
