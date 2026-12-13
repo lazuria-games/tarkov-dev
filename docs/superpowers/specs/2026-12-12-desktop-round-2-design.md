@@ -1,6 +1,6 @@
 # Desktop companion, round 2: design
 
-Date: 2026-12-12 · Status: roadmap and Stages 1 to 3 approved by the player 2026-12-12; Stage 4 waiting for approval · Branch `feat/desktop-companion`
+Date: 2026-12-12 · Status: roadmap and Stages 1 to 3 approved by the player 2026-12-12, Stage 4 on 2026-12-13 · Branch `feat/desktop-companion`
 
 Builds on `2026-12-11-desktop-companion-design.md`. Its goals, non-goals and anti-goals still hold.
 
@@ -374,7 +374,7 @@ All of them are used by the app alone and must not end up in the website's build
 
 ## Stage 4: quest graph
 
-Status: waiting for the player's approval. Mockup with the real quests and an invented progress: `2026-12-13-quest-graph-mockup.png`.
+Status: approved by the player 2026-12-13. Mockup with the real quests and an invented progress: `2026-12-13-quest-graph-mockup.png`.
 
 ### Goals
 
@@ -437,7 +437,7 @@ Group by [Map ▾]  State [Active ▾] …          (filters and list scroll)
 
 tarkov.dev links few quests to each other: 222 links, and 243 of 502 quests with none. What is missing is "complete N quests of this
 trader at this loyalty level", which 168 quests need. Each such condition is a **gate**: a hexagon, "3 quests · LL2", with lines to the
-quests it opens. With gates, 96 quests have no line; they stand at the start of their trader's band.
+quests it opens. With gates, about 90 of a faction's quests have no line; they stand at the start of their trader's band.
 
 - The condition and its number come from json.tarkov.dev (`otherRequirements`, type `globalVariable`). **The loyalty level doesn't: it comes
   from the wiki** and goes in a small table in the code, one line per counter (27). A counter the table doesn't know reads "3 quests".
