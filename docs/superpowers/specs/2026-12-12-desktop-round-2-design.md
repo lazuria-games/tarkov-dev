@@ -361,6 +361,12 @@ All of them are used by the app alone and must not end up in the website's build
   already written without it. Log events are kept too, as they always were.
 - Replace waits until the photo files were cleaned at the start of the app, or that could delete the photos brought in.
 - While typing a note, the file is saved at most 2 seconds after a change.
+- **Closing the app** writes the last change first. The window waits for it for 2 seconds at most.
+- **One copy of the app at a time** (`tauri-plugin-single-instance`): starting it again brings the open window to the front. Two copies
+  wrote over each other's progress, and the photos of one would then be deleted as unlisted.
+- `progress.json` is on the disk before it replaces the old one, so a power cut leaves the old or the new file, never an empty one.
+- Thumbnails are the full photos. 87 large ones on screen at once took some 500 MB and no noticeable time. Small copies would be the way if
+  that ever matters.
 - Photos of a pin under another pin can't be pointed at until the map is zoomed in.
 - A photo shown by address only may send that site's own cookies. The app has no logins, so there are none worth protecting.
 - **Known limit:** the page draws its pins again after a tick, a star or new data, which closes an open popup. An address typed but not
