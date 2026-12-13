@@ -125,7 +125,7 @@ beforeEach(() => {
                 return undefined;
             case "export_progress":
                 exported.push(String(args?.contents));
-                return "C:\\Users\\me\\Downloads\\backup.json";
+                return { path: "C:\\Users\\me\\Downloads\\backup.zip", missing: 0 };
             case "list_dir":
             case "list_files":
                 return [];

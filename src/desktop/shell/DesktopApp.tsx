@@ -287,11 +287,10 @@ export default function DesktopApp() {
         reduxDispatch(factionSet(faction));
     };
 
-    const exportCurrent = () =>
-        exportProgress(
-            exportFileName(new Date()),
-            serializePersisted({ settings, tracker: trackerData, fir: firData, views: viewsData }),
-        );
+    const exportCurrent = async () => {
+        const contents = serializePersisted({ settings, tracker: trackerData, fir: firData, views: viewsData });
+        return (await exportProgress(exportFileName(new Date()), contents, [])).path;
+    };
 
     // The dialog stays open afterwards to say where the backup went.
     const replaceProgress = (file: PersistedFile) => {
