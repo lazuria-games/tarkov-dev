@@ -1,6 +1,6 @@
 # Desktop companion, round 2: design
 
-Date: 2026-12-12 · Status: roadmap, Stage 1 and Stage 2 approved by the player 2026-12-12; Stage 3 waits for approval · Branch `feat/desktop-companion`
+Date: 2026-12-12 · Status: roadmap and Stages 1 to 3 approved by the player 2026-12-12 · Branch `feat/desktop-companion`
 
 Builds on `2026-12-11-desktop-companion-design.md`. Its goals, non-goals and anti-goals still hold.
 
@@ -288,12 +288,12 @@ Shooting Cans
 | A quest | quest id |
 | An objective | objective id |
 | One pin of an objective | objective id, map and position |
-| Any other pin | map, kind of pin (the layer it is on) and position |
+| Any other pin | map, kind of pin and position |
 
 - Positions are compared to the centimeter. Variants count as one map, so a photo from Factory shows on Night Factory
   when the pin stands in the same spot.
-- Pins of the same kind on the very same spot share their photos: they can't be told apart on the map either. All loose
-  loot counts as one kind, whatever categories the spot is listed under.
+- The kinds are spawn, container, loose loot, stationary gun, BTR stop, transit, extract (one kind per faction), lock, switch
+  and hazard. Pins of the same kind on the very same spot share their photos: they can't be told apart on the map either.
 - When a pin is no longer in the game's data, its photos move to **Settings → Photos without a place (N)**, with the name
   the place had, to look at or remove. They return by themselves if the place comes back. A photo of one objective's lost
   pin isn't in that list: it still shows under the objective. The same goes for quests and objectives that are gone. Nothing
