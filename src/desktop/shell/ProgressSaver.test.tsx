@@ -186,3 +186,14 @@ test("the app closes even when the last change can't be written", async () => {
     await close();
     expect(tauri.commands).toEqual(["save_state", "close_window"]);
 });
+
+test("closing the app tries a change again that couldn't be written", async () => {
+    const { type } = await startSaver();
+    tauri.error = "file in use";
+    type("a");
+    await pass(500);
+    tauri.error = null;
+    await close();
+    expect(tauri.commands).toEqual(["save_state", "save_state", "close_window"]);
+    expect(lastNotes()).toEqual({ q1: "a" });
+});

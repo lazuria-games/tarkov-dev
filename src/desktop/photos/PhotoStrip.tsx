@@ -85,8 +85,6 @@ function Thumbnail({ photo, name, canOpen, onOpen, onRemove }: ThumbnailProps) {
 export default function PhotoStrip({ place, placeName, photos }: Props) {
     const store = useStore<DesktopRootState>();
     const canAdd = useSelector((root: DesktopRootState) => root.notebook.canAddPhotos);
-    const loaded = useSelector((root: DesktopRootState) => root.notebook.loaded);
-    const offReason = loaded ? "The app is still starting." : "Photos are off: progress.json could not be read.";
     const buttonRef = useRef<HTMLButtonElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const mountedRef = useRef(false);
@@ -185,7 +183,11 @@ export default function PhotoStrip({ place, placeName, photos }: Props) {
                     className="desktop-photo-add"
                     aria-expanded={open}
                     disabled={!canAdd}
-                    title={canAdd ? undefined : offReason}
+                    title={
+                        canAdd
+                            ? undefined
+                            : "Photos are off while the app starts, or when progress.json could not be read."
+                    }
                     onClick={() => setField(!open)}
                 >
                     + Photo

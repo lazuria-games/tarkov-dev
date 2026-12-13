@@ -269,10 +269,7 @@ test("without saved progress the button says why it is off", () => {
     store = createDesktopStore();
     show();
     expect(addButton().disabled).toBe(true);
-    expect(addButton().title).toBe("Photos are off: progress.json could not be read.");
-    act(() => void store.dispatch(notebookLoaded({ notes: {}, photos: [] }))); // old files are being deleted
-    expect(addButton().disabled).toBe(true);
-    expect(addButton().title).toBe("The app is still starting.");
+    expect(addButton().title).toBe("Photos are off while the app starts, or when progress.json could not be read.");
 });
 
 test("without a place photos can only be seen and removed", () => {

@@ -51,7 +51,10 @@ export default function ProgressSaver({ canSave, settings, onSaved, onFailed }: 
             writeRef.current = null;
             return savePersisted({ settings, tracker, fir, views, notes: notebook.notes, photos: notebook.photos })
                 .then(() => callbacksRef.current.onSaved())
-                .catch((error) => callbacksRef.current.onFailed(error));
+                .catch((error) => {
+                    writeRef.current ??= write; // closing the app tries once more
+                    callbacksRef.current.onFailed(error);
+                });
         };
         const timer = setTimeout(write, delay);
         writeRef.current = write;
