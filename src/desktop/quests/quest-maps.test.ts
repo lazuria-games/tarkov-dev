@@ -7,6 +7,7 @@ const index = mapIndex([
     { id: "m-woods", name: "Woods", normalizedName: "woods" },
     { id: "m-factory", name: "Factory", normalizedName: "factory" },
     { id: "m-night", name: "Night Factory", normalizedName: "night-factory" },
+    { id: "m-infected", name: "Infected Factory", normalizedName: "infected-factory" },
     { id: "m-gz", name: "Ground Zero", normalizedName: "ground-zero" },
     { id: "m-gz21", name: "Ground Zero 21+", normalizedName: "ground-zero-21" },
     { id: "m-orphan", name: "Orphan Night", normalizedName: "the-lab-dark" },
@@ -27,6 +28,7 @@ test("variants count as their base map", () => {
         { key: "factory", name: "Factory" },
     ]);
     expect(questMaps({ objectives: [on("m-gz21")] }, index)).toEqual([{ key: "ground-zero", name: "Ground Zero" }]);
+    expect(questMaps({ objectives: [on("m-infected")] }, index)).toEqual([{ key: "factory", name: "Factory" }]);
 });
 
 test("a variant whose base map is missing keeps its own key", () => {
