@@ -1,0 +1,55 @@
+import { useEffect, useRef } from "react";
+import { useSelector } from "react-redux";
+
+import { type DesktopSettings, savePersisted } from "../persistence";
+import type { DesktopRootState } from "../store";
+
+type Props = {
+    // False until progress.json was read, and for good when it could not be.
+    canSave: boolean;
+    settings: DesktopSettings;
+    onSaved: () => void;
+    onFailed: (error: unknown) => void;
+};
+
+// How long to wait after the last change before writing progress.json.
+const SAVE_DELAY_MS = 500;
+
+// Changes without a pause between them, as while typing, don't put the write off for longer than this.
+const MAX_WAIT_MS = 2000;
+
+// Writes progress.json shortly after the last change, once it has been read. A component of its
+// own, showing nothing, so that a letter typed in a note doesn't render the whole app.
+export default function ProgressSaver({ canSave, settings, onSaved, onFailed }: Props): null {
+    const tracker = useSelector((root: DesktopRootState) => root.tracker.data);
+    const fir = useSelector((root: DesktopRootState) => root.fir.data);
+    const views = useSelector((root: DesktopRootState) => root.views.data);
+    const notebook = useSelector((root: DesktopRootState) => root.notebook.data);
+    const loaded = useSelector(
+        (root: DesktopRootState) => root.tracker.loaded && root.fir.loaded && root.views.loaded && root.notebook.loaded,
+    );
+    // The app's callbacks are new on every render; that must not put the save off again.
+    const callbacksRef = useRef({ onSaved, onFailed });
+    callbacksRef.current = { onSaved, onFailed };
+
+    // When the first change not written yet was made; null when there is none.
+    const firstChangeRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        if (!canSave || !loaded) {
+            return;
+        }
+        const now = Date.now();
+        firstChangeRef.current ??= now;
+        const delay = Math.min(SAVE_DELAY_MS, Math.max(0, firstChangeRef.current + MAX_WAIT_MS - now));
+        const timer = setTimeout(() => {
+            firstChangeRef.current = null;
+            savePersisted({ settings, tracker, fir, views, notes: notebook.notes, photos: notebook.photos })
+                .then(() => callbacksRef.current.onSaved())
+                .catch((error) => callbacksRef.current.onFailed(error));
+        }, delay);
+        return () => clearTimeout(timer);
+    }, [canSave, loaded, settings, tracker, fir, views, notebook]);
+
+    return null;
+}

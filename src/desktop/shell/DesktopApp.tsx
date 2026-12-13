@@ -1,6 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ErrorBoundary } from "react-error-boundary";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import Loading from "../../components/loading/index.jsx";
@@ -12,6 +12,7 @@ import { desktopReducer, initialDesktopState } from "../desktop-state";
 import { readQuestHistory } from "../game-files/log-history";
 import { LogFollower } from "../game-files/log-follower";
 import {
+    cleanPhotos,
     defaultScreenshotsDir,
     exportProgress,
     listDir,
@@ -27,10 +28,10 @@ import {
     loadPersisted,
     type PersistedFile,
     ProgressFileError,
-    savePersisted,
     serializePersisted,
 } from "../persistence";
 import { viewsLoaded } from "../views/viewsSlice";
+import { notebookLoaded, photosAllowed } from "../notebook/notebookSlice";
 import { ScreenshotFollower } from "../position/screenshot-follower";
 import type { ScreenshotFile } from "../position/types";
 import { usePlayerPosition } from "../position/use-player-position";
@@ -40,6 +41,7 @@ import { selectTrackerView } from "../tracker/selectors";
 import { factionSet, logEventsReceived, pinsComputed, progressImported, trackerLoaded } from "../tracker/trackerSlice";
 import type { Faction } from "../tracker/types";
 import { errorMessage, sentence } from "./error-text";
+import ProgressSaver from "./ProgressSaver";
 import SettingsDialog from "./SettingsDialog";
 import StatusStrip from "./StatusStrip";
 import TabError from "./TabError";
@@ -54,9 +56,6 @@ const FirPage = React.lazy(() => import("../fir/FirPage"));
 const FALLBACK_MAP = "customs";
 
 type MapImage = { key: string; name: string; projection?: string };
-
-// How long to wait after the last change before writing progress.json.
-const SAVE_DELAY_MS = 500;
 
 // One constant, so renders without files don't look like a new list.
 const NO_FILES: ScreenshotFile[] = [];
@@ -100,9 +99,11 @@ export default function DesktopApp() {
     const topRef = useRef<HTMLDivElement>(null);
     useBarHeight(topRef);
     const reduxDispatch = useDispatch<DesktopDispatch>();
+    // For what the app needs only now and then: reading it while rendering would render the whole
+    // app on every change of it.
+    const store = useStore<DesktopRootState>();
     const tracker = useSelector((root: DesktopRootState) => root.tracker);
     const fir = useSelector((root: DesktopRootState) => root.fir);
-    const views = useSelector((root: DesktopRootState) => root.views);
     const view = useSelector(selectTrackerView);
     // Loads quests even while the map page isn't open; the tracker needs them. The quests
     // selector takes trader names from the traders data, which the map page doesn't load.
@@ -145,6 +146,17 @@ export default function DesktopApp() {
 
     useEffect(() => {
         let cancelled = false;
+        // Cleaning deletes the photos progress.json doesn't list, and a new photo is listed there only
+        // after the next save. So photos wait for the cleaning, and once they are allowed (the
+        // effect can run again in development) nothing is cleaned any more.
+        const allowPhotos = () => {
+            if (store.getState().notebook.canAddPhotos) {
+                return;
+            }
+            cleanPhotos()
+                .catch((error) => console.error("Old photo files could not be deleted:", error))
+                .finally(() => !cancelled && reduxDispatch(photosAllowed()));
+        };
         loadPersisted()
             .then((file) => {
                 if (!cancelled) {
@@ -152,7 +164,9 @@ export default function DesktopApp() {
                     reduxDispatch(trackerLoaded(file.tracker));
                     reduxDispatch(firLoaded(file.fir));
                     reduxDispatch(viewsLoaded(file.views));
+                    reduxDispatch(notebookLoaded({ notes: file.notes, photos: file.photos }));
                     setCanSave(true);
+                    allowPhotos();
                 }
             })
             .catch((error) => {
@@ -164,7 +178,7 @@ export default function DesktopApp() {
         return () => {
             cancelled = true;
         };
-    }, [reduxDispatch]);
+    }, [reduxDispatch, store]);
 
     // The game's own screenshots folder. Null until asked; `dir` is "" when it can't be told.
     const [defaultShots, setDefaultShots] = useState<{ dir: string; error?: string } | null>(null);
@@ -248,23 +262,6 @@ export default function DesktopApp() {
         }
     }, [view.shownObjectiveIds, tracker.shownObjectiveIds, reduxDispatch]);
 
-    // Write progress.json shortly after the last change, once it has been read.
-    const settings = state.settings;
-    const trackerData = tracker.data;
-    const firData = fir.data;
-    const viewsData = views.data;
-    useEffect(() => {
-        if (!canSave || !tracker.loaded || !fir.loaded || !views.loaded) {
-            return;
-        }
-        const timer = setTimeout(() => {
-            savePersisted({ settings, tracker: trackerData, fir: firData, views: viewsData })
-                .then(() => setSaveError(null))
-                .catch((error) => setSaveError(`Progress not saved: ${errorMessage(error)}`));
-        }, SAVE_DELAY_MS);
-        return () => clearTimeout(timer);
-    }, [canSave, tracker.loaded, fir.loaded, views.loaded, settings, trackerData, firData, viewsData]);
-
     const questCounts = useMemo(() => {
         let accepted = 0;
         for (const status of view.statuses.values()) {
@@ -288,8 +285,18 @@ export default function DesktopApp() {
     };
 
     const exportCurrent = async () => {
-        const contents = serializePersisted({ settings, tracker: trackerData, fir: firData, views: viewsData });
-        return (await exportProgress(exportFileName(new Date()), contents, [])).path;
+        const { tracker, fir, views, notebook } = store.getState();
+        const { notes, photos } = notebook.data;
+        const contents = serializePersisted({
+            settings: state.settings,
+            tracker: tracker.data,
+            fir: fir.data,
+            views: views.data,
+            notes,
+            photos,
+        });
+        const withFiles = photos.filter((photo) => !photo.onlineOnly).map((photo) => photo.id);
+        return (await exportProgress(exportFileName(new Date()), contents, withFiles)).path;
     };
 
     // The dialog stays open afterwards to say where the backup went.
@@ -298,11 +305,18 @@ export default function DesktopApp() {
         reduxDispatch(trackerLoaded(file.tracker));
         reduxDispatch(firLoaded(file.fir));
         reduxDispatch(viewsLoaded(file.views));
+        reduxDispatch(notebookLoaded({ notes: file.notes, photos: file.photos }));
     };
 
     return (
         <>
             <WindowFocusHandler />
+            <ProgressSaver
+                canSave={canSave}
+                settings={state.settings}
+                onSaved={() => setSaveError(null)}
+                onFailed={(error) => setSaveError(`Progress not saved: ${errorMessage(error)}`)}
+            />
             <div ref={topRef} className="desktop-top navigation">
                 <div className="desktop-bar">
                     <button
@@ -391,8 +405,8 @@ export default function DesktopApp() {
                     open
                     settings={state.settings}
                     defaultScreenshotsDir={defaultShots?.dir ?? ""}
-                    faction={trackerData.faction}
-                    current={{ tracker: trackerData, fir: firData }}
+                    faction={tracker.data.faction}
+                    current={{ tracker: tracker.data, fir: fir.data }}
                     canSave={canSave}
                     onClose={() => setSettingsOpen(false)}
                     onSave={saveSettings}

@@ -10,6 +10,7 @@ import {
     ProgressFileError,
     serializePersisted,
 } from "./persistence";
+import type { Photo } from "./notebook/types";
 import { emptyTrackerData } from "./tracker/types";
 import { defaultViews } from "./views/types";
 
@@ -18,12 +19,38 @@ const defaults = {
     tracker: emptyTrackerData,
     fir: emptyFirData,
     views: defaultViews,
+    notes: {},
+    photos: [],
+};
+
+const QUEST_PHOTO: Photo = {
+    id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+    place: { kind: "quest", questId: "5936d90786f7742b1420ba5b" },
+    placeName: "Debut",
+    addedAt: 1765447200000,
+};
+const PIN_PHOTO: Photo = {
+    id: "3f2504e0-4f89-41d3-9a0c-0305e82c3302",
+    place: { kind: "pin", pin: "transit", map: "customs", position: { x: -12.5, y: 0.25, z: 301 } },
+    placeName: "Transit to Reserve",
+    address: "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/a/ab/X.png/revision/latest?cb=1",
+    onlineOnly: true,
+    addedAt: 1765447201000,
 };
 
 // loadPersisted reads through the Tauri bridge: fake the command at its lowest level.
-const tauri = rs.hoisted(() => ({ stored: null as string | null | Error }));
+const tauri = rs.hoisted(() => ({
+    stored: null as string | null | Error,
+    // The versions asked to be kept, and what that call waits for.
+    kept: [] as unknown[],
+    keeping: Promise.resolve(),
+}));
 rs.mock("@tauri-apps/api/core", () => ({
-    invoke: async () => {
+    invoke: async (command: string, args?: { version?: unknown }) => {
+        if (command === "keep_old_progress") {
+            tauri.kept.push(args?.version);
+            return tauri.keeping;
+        }
         if (tauri.stored instanceof Error) throw tauri.stored;
         return tauri.stored;
     },
@@ -32,6 +59,8 @@ rs.mock("@tauri-apps/api/path", () => ({ documentDir: async () => "", join: asyn
 
 beforeEach(() => {
     tauri.stored = null;
+    tauri.kept = [];
+    tauri.keeping = Promise.resolve();
 });
 
 test("defaults when there is no file or its fields are damaged", () => {
@@ -56,8 +85,8 @@ test("a progress file that can't be read is refused, never replaced by defaults"
 });
 
 test("a newer progress file is refused with the import's wording", async () => {
-    tauri.stored = '{"version":5,"settings":{"logsDir":"D:\\\\Logs"}}';
-    await expect(loadPersisted()).rejects.toThrow("Made by a newer version of the app (file version 5).");
+    tauri.stored = '{"version":6,"settings":{"logsDir":"D:\\\\Logs"}}';
+    await expect(loadPersisted()).rejects.toThrow("Made by a newer version of the app (file version 6).");
     await expect(loadPersisted()).rejects.toMatchObject({ kind: "newer" });
 });
 
@@ -83,6 +112,8 @@ test("reads a version 1 file", () => {
         tracker: emptyTrackerData,
         fir: emptyFirData,
         views: defaultViews,
+        notes: {},
+        photos: [],
     });
 });
 
@@ -141,17 +172,21 @@ test("round trip", () => {
             fir: { groupBy: "custom" as const, collapsed: ["cat:keys"] },
             map: { panelOpen: false, collapsed: ["layers"] },
         },
+        notes: {},
+        photos: [],
     };
     expect(parsePersisted(serializePersisted(file))).toEqual(file);
 });
 
 test("file format", () => {
     expect(JSON.parse(serializePersisted(defaults))).toEqual({
-        version: 4,
+        version: 5,
         settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
         tracker: emptyTrackerData,
         fir: emptyFirData,
         views: defaultViews,
+        notes: {},
+        photos: [],
     });
 });
 
@@ -194,7 +229,7 @@ test("drops malformed fir fields", () => {
 });
 
 test("export file name uses the local date", () => {
-    expect(exportFileName(new Date(2026, 11, 3))).toBe("tarkov-companion-progress-2026-12-03.json");
+    expect(exportFileName(new Date(2026, 11, 3))).toBe("tarkov-companion-progress-2026-12-03.zip");
 });
 
 test("rejects a file that isn't the app's", () => {
@@ -206,8 +241,8 @@ test("rejects a file that isn't the app's", () => {
 });
 
 test("rejects a newer version", () => {
-    expect(() => parseProgressFile('{"version":5,"settings":{}}')).toThrow(
-        "Made by a newer version of the app (file version 5).",
+    expect(() => parseProgressFile('{"version":6,"settings":{}}')).toThrow(
+        "Made by a newer version of the app (file version 6).",
     );
 });
 
@@ -217,6 +252,8 @@ test("reads an exported file", () => {
         tracker: { ...emptyTrackerData, faction: "USEC" as const },
         fir: { ...emptyFirData, built: { gen: 1 }, owned: { r: 2 }, showNonFir: true },
         views: { ...defaultViews, fir: { groupBy: "none" as const, collapsed: [] } },
+        notes: { q1: "Bring the key" },
+        photos: [QUEST_PHOTO],
     };
     expect(parseProgressFile(serializePersisted(file))).toEqual(file);
 });
@@ -259,6 +296,8 @@ test("a version 3 file keeps everything and starts without labels", () => {
         },
         fir: { built: { gen: 2 }, owned: { r: 3 }, showNonFir: true, categories: { labels: [], assigned: {} } },
         views: defaultViews,
+        notes: {},
+        photos: [],
     });
 });
 
@@ -283,4 +322,122 @@ test("a damaged label part loses only itself", () => {
     expect(file.tracker.groups).toEqual({ labels: [], assigned: {} });
     expect(file.fir.owned).toEqual({ r: 1 });
     expect(file.fir.categories).toEqual({ labels: [], assigned: {} });
+});
+
+test("a version 4 file starts without notes and photos", async () => {
+    tauri.stored = JSON.stringify({
+        version: 4,
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
+        tracker: { faction: "BEAR", ticked: ["o1"], tracked: ["q1"] },
+        fir: { owned: { r: 2 } },
+        views: { fir: { groupBy: "none", collapsed: [] } },
+    });
+    const file = await loadPersisted();
+    expect(file).toEqual({
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
+        tracker: { ...emptyTrackerData, faction: "BEAR", ticked: ["o1"], tracked: ["q1"] },
+        fir: { ...emptyFirData, owned: { r: 2 } },
+        views: { ...defaultViews, fir: { groupBy: "none", collapsed: [] } },
+        notes: {},
+        photos: [],
+    });
+});
+
+test("keeps the version 4 file before anything is saved", async () => {
+    let finish: () => void = () => {};
+    tauri.keeping = new Promise((resolve) => (finish = resolve));
+    tauri.stored = '{"version":4}';
+    let loaded = false;
+    const loading = loadPersisted().then(() => (loaded = true));
+    // The caller saves once this resolves, so it must not before the copy is there.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(tauri.kept).toEqual([4]);
+    expect(loaded).toBe(false);
+    finish();
+    await loading;
+    expect(loaded).toBe(true);
+});
+
+test("only older files are kept, as version 1 when they don't say", async () => {
+    const keptFor = async (stored: string | null) => {
+        tauri.kept = [];
+        tauri.stored = stored;
+        await loadPersisted();
+        return tauri.kept;
+    };
+    expect(await keptFor(null)).toEqual([]);
+    expect(await keptFor(serializePersisted(defaults))).toEqual([]);
+    expect(await keptFor('{"version":2}')).toEqual([2]);
+    expect(await keptFor("{}")).toEqual([1]);
+    expect(await keptFor('{"version":"4"}')).toEqual([1]);
+});
+
+test("a file that is refused is not copied", async () => {
+    for (const text of ["garbage", "[]", '{"version":6}']) {
+        tauri.stored = text;
+        await expect(loadPersisted()).rejects.toBeInstanceOf(ProgressFileError);
+    }
+    expect(tauri.kept).toEqual([]);
+});
+
+test("a copy that can't be kept refuses the file", async () => {
+    tauri.stored = '{"version":4}';
+    // Commands of the Rust side reject with a text.
+    tauri.keeping = Promise.reject("disk full");
+    await expect(loadPersisted()).rejects.toThrow(
+        "its version 4 could not be copied before the first save (disk full)",
+    );
+});
+
+test("notes and photos survive saving", () => {
+    const file = { ...defaults, notes: { q1: "# Plan\n\n- **key**" }, photos: [QUEST_PHOTO, PIN_PHOTO] };
+    const text = serializePersisted(file);
+    expect(parsePersisted(text)).toEqual(file);
+    // The app's Rust side reads the ids from here.
+    expect(JSON.parse(text).photos.map((photo: Photo) => photo.id)).toEqual([QUEST_PHOTO.id, PIN_PHOTO.id]);
+    expect(JSON.parse(text).notes).toEqual(file.notes);
+});
+
+test("a damaged photo loses only itself", () => {
+    const text = JSON.stringify({
+        version: 5,
+        settings: { logsDir: "D:\\Logs" },
+        tracker: { ticked: ["o1"] },
+        notes: { q1: "kept", q2: 7 },
+        photos: [{ ...QUEST_PHOTO, id: "nope" }, PIN_PHOTO],
+    });
+    const file = parsePersisted(text);
+    expect(file.tracker.ticked).toEqual(["o1"]);
+    expect(file.notes).toEqual({ q1: "kept" });
+    expect(file.photos).toEqual([PIN_PHOTO]);
+});
+
+// The app's Rust side refuses a file with half an emoji: cleaning the photos and bringing an
+// export in would both stop working.
+test("half an emoji is saved as a replacement character, everything else as it is", () => {
+    const half = "\ud83d";
+    const file = {
+        ...defaults,
+        tracker: { ...emptyTrackerData, groups: { labels: [{ id: "g1", name: `Keys ${half}` }], assigned: {} } },
+        notes: {
+            first: `a${half}b`,
+            second: `${"\ude00"}${half}`,
+            whole: 'key 😀 \\ "x" \n\t\u0001',
+            literal: "typed \\ud83d and \\\\ud83d",
+            both: `\\${half}`,
+        },
+        photos: [{ ...QUEST_PHOTO, placeName: `Debut ${half}` }],
+    };
+    const text = serializePersisted(file);
+    expect(text).not.toMatch(/(?<!\\)(?:\\\\)*\\ud[89a-f]/);
+    const saved = parsePersisted(text);
+    expect(saved.notes).toEqual({
+        first: "a\ufffdb",
+        second: "\ufffd\ufffd",
+        whole: file.notes.whole,
+        literal: file.notes.literal,
+        both: "\\\ufffd",
+    });
+    expect(saved.tracker.groups.labels[0].name).toBe("Keys \ufffd");
+    expect(saved.photos[0].placeName).toBe("Debut \ufffd");
 });

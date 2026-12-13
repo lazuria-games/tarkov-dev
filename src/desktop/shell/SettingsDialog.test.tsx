@@ -32,6 +32,8 @@ const incoming: PersistedFile = {
     tracker: { ...emptyTrackerData, faction: "BEAR" },
     fir: { ...emptyFirData, owned: { "req-9": 4 } },
     views: defaultViews,
+    notes: {},
+    photos: [],
 };
 
 function renderDialog(overrides: Partial<Parameters<typeof SettingsDialog>[0]> = {}) {

@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router";
 
 import { serializePersisted, type PersistedFile } from "../persistence";
-import desktopStore from "../store";
+import desktopStore, { createDesktopStore } from "../store";
 import { firLoaded } from "../fir/firSlice";
 import { emptyFirData } from "../fir/types";
+import { notebookLoaded, noteSet } from "../notebook/notebookSlice";
+import { emptyNotebook, type Photo } from "../notebook/types";
 import { trackerLoaded } from "../tracker/trackerSlice";
 import { emptyTrackerData } from "../tracker/types";
 import { defaultViews } from "../views/types";
@@ -80,7 +83,21 @@ rs.mock("../fir/FirPage", () => ({
 rs.mock("../../features/quests/index.js", () => ({ ...actualQuests, default: () => ({}) }));
 rs.mock("../../features/traders/index.js", () => ({ ...actualTraders, default: () => ({}) }));
 
-// A version 4 file with something in every part, including the new ones.
+const photo: Photo = {
+    id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+    place: { kind: "quest", questId: "q1" },
+    placeName: "Debut",
+    addedAt: 1765447200000,
+};
+const onlinePhoto: Photo = {
+    ...photo,
+    id: "3f2504e0-4f89-41d3-9a0c-0305e82c3302",
+    address: "https://example.com/a.png",
+    onlineOnly: true,
+    addedAt: 1765447201000,
+};
+
+// A version 5 file with something in every part, including the new ones.
 const stored: PersistedFile = {
     settings: { logsDir: "D:\\Logs", screenshotsDir: "E:\\Shots" },
     tracker: {
@@ -95,6 +112,8 @@ const stored: PersistedFile = {
         fir: { groupBy: "custom", collapsed: ["cat:keys"] },
         map: { panelOpen: false, collapsed: ["layers"] },
     },
+    notes: { q1: "Bring the **key**" },
+    photos: [photo, onlinePhoto],
 };
 const replacement: PersistedFile = {
     ...stored,
@@ -104,6 +123,8 @@ const replacement: PersistedFile = {
         fir: { groupBy: "none", collapsed: [] },
         map: { panelOpen: true, collapsed: [] },
     },
+    notes: { q2: "Another computer's" },
+    photos: [],
 };
 
 let saved: string[];
@@ -114,6 +135,7 @@ beforeEach(() => {
     desktopStore.dispatch(trackerLoaded(emptyTrackerData));
     desktopStore.dispatch(firLoaded(emptyFirData));
     desktopStore.dispatch(viewsLoaded(defaultViews));
+    desktopStore.dispatch(notebookLoaded(emptyNotebook));
     saved = [];
     exported = [];
     tauri.invoke = async (command, args) => {
@@ -144,16 +166,19 @@ afterEach(() => {
     pages.quests = [];
 });
 
-async function renderApp(entry: string | { pathname: string; state: unknown } = "/map/customs") {
+async function renderApp(
+    entry: string | { pathname: string; state: unknown } = "/map/customs",
+    store: typeof desktopStore = desktopStore,
+) {
     render(
-        <Provider store={desktopStore}>
+        <Provider store={store}>
             <MemoryRouter initialEntries={[entry]}>
                 <DesktopApp />
             </MemoryRouter>
         </Provider>,
     );
     // The tracker part of the file is read together with the views.
-    await waitFor(() => expect(desktopStore.getState().tracker.data.tracked).toEqual(["q1"]));
+    await waitFor(() => expect(store.getState().tracker.data.tracked).toEqual(["q1"]));
 }
 
 // Waits inside act: the app's own timers and fades update it meanwhile.
@@ -161,13 +186,14 @@ const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeou
 
 const lastSaved = () => JSON.parse(saved[saved.length - 1]);
 
-test("the saved views, tracked quests, groups and categories are loaded into the store", async () => {
+test("the saved views, tracked quests, groups, categories, notes and photos are loaded into the store", async () => {
     await renderApp();
     await waitFor(() => expect(desktopStore.getState().views.data).toEqual(stored.views));
     const state = desktopStore.getState();
     expect(state.tracker.data.tracked).toEqual(["q1"]);
     expect(state.tracker.data.groups).toEqual(stored.tracker.groups);
     expect(state.fir.data.categories).toEqual(stored.fir.categories);
+    expect(state.notebook.data).toEqual({ notes: stored.notes, photos: stored.photos });
 });
 
 test("a change of view is saved with everything else", async () => {
@@ -180,7 +206,7 @@ test("a change of view is saved with everything else", async () => {
     });
     await waitFor(() => expect(saved.length).toBeGreaterThan(before), { timeout: 3000 });
     const file = lastSaved();
-    expect(file.version).toBe(4);
+    expect(file.version).toBe(5);
     expect(file.views.quests).toMatchObject({ groupBy: "trader", trader: "t9", map: "customs" });
     expect(file.tracker.tracked).toEqual(["q1"]);
     expect(file.fir.categories).toEqual(stored.fir.categories);
@@ -217,7 +243,7 @@ test("the export carries the views", async () => {
     expect(file.fir.categories).toEqual(stored.fir.categories);
 });
 
-test("replacing progress replaces the views too", async () => {
+test("replacing progress replaces the views, notes and photos too", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
     const input = (await screen.findByLabelText("Import progress file…")) as HTMLInputElement;
@@ -227,9 +253,11 @@ test("replacing progress replaces the views too", async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
     await screen.findByText(/^Replaced\./);
     expect(desktopStore.getState().views.data).toEqual(replacement.views);
-    // The backup of what was replaced still has the old views.
-    expect(JSON.parse(exported[0]).views).toEqual(stored.views);
+    expect(desktopStore.getState().notebook.data).toEqual({ notes: replacement.notes, photos: [] });
+    // The backup of what was replaced still has the old ones.
+    expect(JSON.parse(exported[0])).toMatchObject({ views: stored.views, notes: stored.notes, photos: stored.photos });
     await waitFor(() => expect(lastSaved().views).toEqual(replacement.views), { timeout: 3000 });
+    expect(lastSaved()).toMatchObject({ notes: replacement.notes, photos: [] });
 });
 
 const BAK = "The previous copy may be in progress.json.bak in the app's data folder.";
@@ -241,7 +269,7 @@ const unreadable: [string, string | Error, string][] = [
     ["blank text", "  \n", damaged("Not a JSON file.")],
     ["invalid JSON", "garbage", damaged("Not a JSON file.")],
     ["a value that is not an object", "[]", damaged("Not a progress file from this app.")],
-    ["a newer version", serializePersisted(stored).replace('"version": 4', '"version": 5'), NEWER],
+    ["a newer version", serializePersisted(stored).replace('"version": 5', '"version": 6'), NEWER],
     [
         "a failed read",
         new Error("access denied"),
@@ -525,4 +553,179 @@ test("the pages get the same callbacks on every render", async () => {
     expect(new Set(pages.map.map((props) => props.onShowPins)).size).toBe(1);
     expect(new Set(pages.map.map((props) => props.onOpenQuest)).size).toBe(1);
     expect(pages.quests[0].onShowPins).toBe(pages.map[0].onShowPins);
+});
+
+test("typing a note doesn't render the app", async () => {
+    await renderApp("/quests");
+    await screen.findByText("Quests page");
+    await waitFor(() => expect(lastSaved().notes).toEqual(stored.notes), { timeout: 3000 });
+    const renders = pages.quests.length;
+    act(() => {
+        desktopStore.dispatch(noteSet({ questId: "q5", text: "B" }));
+    });
+    act(() => {
+        desktopStore.dispatch(noteSet({ questId: "q5", text: "Bo" }));
+    });
+    await waitFor(() => expect(lastSaved().notes).toEqual({ ...stored.notes, q5: "Bo" }), { timeout: 3000 });
+    expect(pages.quests.length).toBe(renders);
+    expect(lastSaved()).toMatchObject({ views: stored.views, photos: stored.photos });
+});
+
+test("a settings change and a note made together are saved in one write", async () => {
+    await renderApp();
+    await waitFor(() => expect(saved.length).toBe(1), { timeout: 3000 });
+    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
+    fireEvent.change(await screen.findByLabelText("Game logs folder"), { target: { value: "G:\\Logs" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    act(() => {
+        desktopStore.dispatch(noteSet({ questId: "q5", text: "B" }));
+    });
+    await waitFor(() => expect(saved.length).toBe(2), { timeout: 3000 });
+    expect(lastSaved()).toMatchObject({ settings: { logsDir: "G:\\Logs" }, notes: { ...stored.notes, q5: "B" } });
+    await pause(700);
+    expect(saved.length).toBe(2);
+});
+
+test("photos are allowed only after the old files were cleaned", async () => {
+    const commands: string[] = [];
+    let cleaned: () => void = () => {};
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) => {
+        commands.push(command);
+        return command === "clean_photos"
+            ? new Promise<void>((resolve) => (cleaned = resolve))
+            : original(command, args);
+    };
+    const store = createDesktopStore();
+    await renderApp("/map/customs", store);
+    await waitFor(() => expect(commands).toContain("clean_photos"));
+    expect(commands.indexOf("clean_photos")).toBeGreaterThan(commands.indexOf("load_state"));
+    // The rest of the progress doesn't wait for the cleaning.
+    await waitFor(() => expect(saved.length).toBe(1), { timeout: 3000 });
+    expect(store.getState().notebook.canAddPhotos).toBe(false);
+    cleaned();
+    await waitFor(() => expect(store.getState().notebook.canAddPhotos).toBe(true));
+    await pause(700);
+    expect(saved.length).toBe(1);
+});
+
+test("photos are allowed when the cleaning fails", async () => {
+    const log = rs.spyOn(console, "error").mockImplementation(() => {});
+    try {
+        const original = tauri.invoke;
+        tauri.invoke = (command, args) =>
+            command === "clean_photos" ? Promise.reject("file in use") : original(command, args);
+        const store = createDesktopStore();
+        await renderApp("/map/customs", store);
+        await waitFor(() => expect(store.getState().notebook.canAddPhotos).toBe(true));
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(log.mock.calls.flat().join(" ")).toContain("file in use");
+    } finally {
+        log.mockRestore();
+    }
+});
+
+// A photo added meanwhile may not be in progress.json yet, so cleaning again could delete its file.
+test("an app mounted again doesn't clean while photos can be added", async () => {
+    let cleanings = 0;
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) => {
+        cleanings += command === "clean_photos" ? 1 : 0;
+        return original(command, args);
+    };
+    const store = createDesktopStore();
+    await renderApp("/map/customs", store);
+    await waitFor(() => expect(store.getState().notebook.canAddPhotos).toBe(true));
+    cleanup();
+    await renderApp("/map/customs", store);
+    await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 3000 });
+    expect(cleanings).toBe(1);
+});
+
+const failedLoads: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
+    ["the read fails", () => Promise.reject("access denied"), () => Promise.resolve()],
+    ["the file is damaged", () => Promise.resolve("garbage"), () => Promise.resolve()],
+    ["the old file can't be kept", () => Promise.resolve('{"version":4}'), () => Promise.reject("disk full")],
+];
+
+for (const [name, load, keep] of failedLoads) {
+    test(`photos stay off when the progress can't be read: ${name}`, async () => {
+        const commands: string[] = [];
+        const original = tauri.invoke;
+        tauri.invoke = (command, args) => {
+            commands.push(command);
+            if (command === "load_state") return load();
+            return command === "keep_old_progress" ? keep() : original(command, args);
+        };
+        const store = createDesktopStore();
+        render(
+            <Provider store={store}>
+                <MemoryRouter initialEntries={["/map/customs"]}>
+                    <DesktopApp />
+                </MemoryRouter>
+            </Provider>,
+        );
+        await screen.findByRole("alert");
+        act(() => {
+            store.dispatch(noteSet({ questId: "q1", text: "x" }));
+        });
+        await pause(800);
+        expect(store.getState().notebook).toMatchObject({ loaded: false, canAddPhotos: false });
+        expect(commands).not.toContain("clean_photos");
+        expect(saved).toEqual([]);
+    });
+}
+
+test("the version 4 file is kept before the first save, effects running twice included", async () => {
+    const commands: string[] = [];
+    const original = tauri.invoke;
+    tauri.invoke = (command, args) => {
+        commands.push(command);
+        return command === "load_state"
+            ? Promise.resolve(serializePersisted(stored).replace('"version": 5', '"version": 4'))
+            : original(command, args);
+    };
+    const store = createDesktopStore();
+    render(
+        <StrictMode>
+            <Provider store={store}>
+                <MemoryRouter initialEntries={["/map/customs"]}>
+                    <DesktopApp />
+                </MemoryRouter>
+            </Provider>
+        </StrictMode>,
+    );
+    await waitFor(() => expect(saved.length).toBe(1), { timeout: 3000 });
+    expect(commands.lastIndexOf("keep_old_progress")).toBeGreaterThan(-1);
+    expect(commands.lastIndexOf("keep_old_progress")).toBeLessThan(commands.indexOf("save_state"));
+    // Only the effects that stayed clean, and they allow the photos.
+    expect(commands.filter((command) => command === "clean_photos")).toHaveLength(1);
+    expect(store.getState().notebook.canAddPhotos).toBe(true);
+    await pause(700);
+    expect(saved.length).toBe(1);
+});
+
+test("the export names the photos that have files", async () => {
+    let args: Record<string, unknown> | undefined;
+    const original = tauri.invoke;
+    tauri.invoke = (command, given) => {
+        if (command === "export_progress") {
+            args = given;
+        }
+        return original(command, given);
+    };
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
+    // Typed after the app's last render: the export must have it all the same.
+    act(() => {
+        desktopStore.dispatch(noteSet({ questId: "q5", text: "late" }));
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Export progress" }));
+    expect(await screen.findByText("Saved to C:\\Users\\me\\Downloads\\backup.zip.")).toBeTruthy();
+    expect(args?.fileName).toMatch(/^tarkov-companion-progress-\d{4}-\d\d-\d\d\.zip$/);
+    expect(args?.photos).toEqual([`${photo.id}.webp`]);
+    const file = JSON.parse(String(args?.contents));
+    // The online only one is listed, it just has no file to bring.
+    expect(file.photos).toEqual(stored.photos);
+    expect(file.notes).toEqual({ ...stored.notes, q5: "late" });
 });
