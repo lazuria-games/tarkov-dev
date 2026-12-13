@@ -436,6 +436,34 @@ test("opening and closing a popup is reported", async () => {
     expect(hosts()).toHaveLength(0);
 });
 
+test("a closed popup keeps its height while it fades, and is measured anew when it opens", () => {
+    let height = 0;
+    rs.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.className === "desktop-pin-photos" ? height : 0;
+    });
+    start();
+    const marker = crate(0);
+    layer("container_crate", [marker]).addTo(map);
+    marker.openPopup();
+    const { host } = last() as OpenPin;
+    expect(host.style.height).toBe("");
+    height = 108;
+    marker.closePopup();
+    expect(last()).toBeNull();
+    expect(host.style.height).toBe("108px");
+
+    const measured: string[] = [];
+    const popup = marker.getPopup() as L.Popup & { _updateLayout: () => void };
+    const updateLayout = popup._updateLayout.bind(popup);
+    popup._updateLayout = () => {
+        measured.push(host.style.height);
+        updateLayout();
+    };
+    marker.openPopup();
+    expect(measured).toEqual([""]);
+    expect(host.style.height).toBe("");
+});
+
 test("a popup that is already open is reported at the start", () => {
     const marker = crate(1);
     layer("container_crate", [marker]).addTo(map);

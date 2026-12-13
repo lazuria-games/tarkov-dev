@@ -2,12 +2,15 @@ import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Provider } from "react-redux";
 import { MemoryRouter, Route, Routes, useParams } from "react-router";
 
 import { fetchMaps } from "../../features/maps/index.js";
 import { fetchQuests } from "../../features/quests/index.js";
 import { fetchTraders } from "../../features/traders/index.js";
+import { notebookLoaded, photoAdded, photoRestored, photosAllowed } from "../notebook/notebookSlice";
+import { emptyNotebook, type PhotoPlace } from "../notebook/types";
 import store from "../store";
 import { selectTrackerView } from "../tracker/selectors";
 import { objectiveTicked, pinOverrideSet, trackerLoaded } from "../tracker/trackerSlice";
@@ -16,6 +19,21 @@ import { defaultViews } from "../views/types";
 import { mapViewChanged, viewsLoaded } from "../views/viewsSlice";
 import MapTab, { type PinFocus } from "./MapTab";
 import type { PopupObjective, PopupQuest } from "./pin-popup";
+
+const invoke = rs.hoisted(() => rs.fn<(command: string) => Promise<void>>());
+rs.mock("@tauri-apps/api/core", () => ({
+    invoke,
+    convertFileSrc: (name: string, protocol: string) => `http://${protocol}.localhost/${name}`,
+}));
+
+// jsdom's blobs can't be read this way.
+Blob.prototype.arrayBuffer ??= function (this: Blob) {
+    return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.readAsArrayBuffer(this);
+    });
+};
 
 type Companion = {
     onMapDrawn: (map: L.Map, mapKey: string, showLevelOf: (marker: L.Marker) => void) => void;
@@ -37,6 +55,7 @@ const page = {
     renew: () => {}, // a new page, and so a new map, in the same tab
     panOnDraw: false,
     slow: false, // draws only when the test says so
+    drawPins: (() => {}) as (map: L.Map, mapKey: string) => void,
 };
 
 function FakeMapPage(props: { companion: Companion }) {
@@ -76,6 +95,7 @@ function FakeMap({ companion }: { companion: Companion }) {
             const map = mapRef.current as L.Map;
             map.setView([0, 0], 3, { animate: false });
             companion.onMapDrawn(map, currentMap as string, page.level);
+            page.drawPins(map, currentMap as string); // in the same round of effects, like the page's
             if (page.panOnDraw) {
                 map.setView([-30, -30], 3, { animate: true }); // like its pan to the player
             }
@@ -155,6 +175,14 @@ beforeEach(() => {
     store.dispatch(fetchTraders.fulfilled([{ id: "t1", name: "Prapor", normalizedName: "prapor" }], "r", undefined));
     loadQuests();
     loadMaps();
+    store.dispatch(notebookLoaded(emptyNotebook));
+    store.dispatch(photosAllowed());
+    invoke.mockReset().mockResolvedValue(undefined);
+    rs.stubGlobal(
+        "createImageBitmap",
+        rs.fn(async () => ({ width: 800, height: 600, close: () => {} })),
+    );
+    page.drawPins = () => {};
     page.companions = [];
     page.level.mockClear();
     page.panOnDraw = false;
@@ -508,4 +536,289 @@ test("the panel's pin button asks for this very map", async () => {
     fireEvent.click(screen.getByRole("button", { name: /^Delivery From the Past/ }));
     fireEvent.click(screen.getByRole("button", { name: "Go to pin: Objective o2" }));
     expect(onShowPins.mock.calls).toEqual([[["customs"], "o2"]]);
+});
+
+// A pin of the page that isn't a quest's, alone in its layer.
+function pagePin(map: L.Map, layerKey: string, x: number, title: string, content?: string) {
+    const marker = L.marker([0, x], { position: { x, y: 1, z: 0 }, title });
+    if (content) {
+        marker.bindPopup(content);
+    }
+    Object.assign(L.layerGroup([marker]), { key: layerKey }).addTo(map);
+    return marker;
+}
+
+const WEBP = new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 \0\0\0\0\0");
+const FIELD = "Paste an image or its address";
+const photos = () => store.getState().notebook.data.photos;
+const addButton = () => screen.getByRole("button", { name: "+ Photo" });
+const field = () => screen.getByLabelText(FIELD);
+const openField = () => {
+    fireEvent.click(addButton());
+    return field();
+};
+const paste = () =>
+    fireEvent.paste(field(), { clipboardData: { files: [new File([WEBP], "a.webp")], getData: () => "" } });
+const thumbnails = () => screen.queryAllByRole("button", { name: /^Photo \d+ of \d+: / });
+const centre = () => ({ ...page.map.getCenter(), zoom: page.map.getZoom() });
+
+let lastPhoto = 0;
+const addPhotoTo = (place: PhotoPlace) => {
+    lastPhoto++;
+    const id = `00000000-0000-4000-8000-${String(lastPhoto).padStart(12, "0")}`;
+    act(() => void store.dispatch(photoAdded({ id, place, placeName: "", addedAt: lastPhoto })));
+    return id;
+};
+
+test("a photo added in a popup shows there, and neither the popup nor the map moves", async () => {
+    await setup();
+    const marker = pagePopup("o1");
+    marker.options.position = { x: 10, y: 1, z: 20 };
+    marker.remove().addTo(page.map);
+    const update = rs.spyOn(marker.getPopup() as L.Popup, "update");
+    act(() => void marker.openPopup());
+    const opened = popup();
+    expect(opened?.contains(addButton())).toBe(true);
+    const updates = update.mock.calls.length;
+
+    // Half out of view: Leaflet would pan to a popup that is updated now.
+    act(() => void page.map.setView([75, 0], 3, { animate: false }));
+    const before = centre();
+    openField();
+    paste();
+    await waitFor(() => expect(thumbnails()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText("Adding…")).toBeNull());
+    paste();
+    await waitFor(() => expect(thumbnails()).toHaveLength(2));
+    await pause(300); // a pan's time
+
+    expect(opened?.contains(thumbnails()[0])).toBe(true);
+    expect(popup()).toBe(opened);
+    expect(marker.isPopupOpen()).toBe(true);
+    expect(centre()).toEqual(before);
+    expect(update).toHaveBeenCalledTimes(updates);
+    expect(document.activeElement).toBe(field());
+    expect(page.companions).toHaveLength(1);
+    expect(photos()[0]).toMatchObject({
+        place: { kind: "objectivePin", objectiveId: "o1", map: "customs", position: { x: 10, y: 1, z: 20 } },
+        placeName: "Delivery From the Past: Objective o1",
+    });
+});
+
+test("a popup that opens with photos is measured again once they are in it, and only then", async () => {
+    await setup();
+    const marker = pagePin(page.map, "lock", 10, "Lock", "Lock");
+    addPhotoTo({ kind: "pin", pin: "lock", map: "customs", position: { x: 10, y: 1, z: 0 } });
+    const shown: number[] = [];
+    const bound = marker.getPopup() as L.Popup;
+    const update = bound.update.bind(bound);
+    rs.spyOn(bound, "update").mockImplementation(() => {
+        shown.push(thumbnails().length);
+        update();
+    });
+    act(() => void marker.openPopup());
+    expect(shown[shown.length - 1]).toBe(1);
+    expect(shown.filter((count) => count === 1)).toHaveLength(1);
+
+    const updates = shown.length;
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+    act(() => void store.dispatch(photoRestored()));
+    expect(shown).toHaveLength(updates);
+
+    // Opened again it is a popup that has to fit again.
+    act(() => void marker.closePopup());
+    expect(thumbnails()).toHaveLength(0);
+    act(() => void marker.openPopup());
+    expect(shown.filter((count) => count === 1)).toHaveLength(2);
+});
+
+test("keys typed in a popup's field don't reach the map", async () => {
+    await setup();
+    const marker = pagePin(page.map, "lock", 10, "Lock", "Lock");
+    act(() => void marker.openPopup());
+    const before = centre();
+    // Leaflet listens for keys of the whole document while the map has the focus.
+    const press = (target: Element, key: string, keyCode: number) => {
+        container().focus();
+        fireEvent.keyDown(target, { key, keyCode });
+    };
+    for (const [key, keyCode] of [
+        ["ArrowLeft", 37],
+        ["Escape", 27],
+    ] as const) {
+        press(screen.queryByLabelText(FIELD) ?? openField(), key, keyCode);
+        press(addButton(), key, keyCode);
+    }
+    await pause(300);
+    expect(centre()).toEqual(before);
+    expect(marker.isPopupOpen()).toBe(true);
+
+    // The map does hear the same key from elsewhere.
+    press(container(), "Escape", 27);
+    expect(marker.isPopupOpen()).toBe(false);
+});
+
+test("the mouse in the strip doesn't act on the map", async () => {
+    await setup();
+    const marker = pagePin(page.map, "lock", 10, "Lock", "Lock");
+    act(() => void marker.openPopup());
+    const heard = rs.fn();
+    page.map.on("preclick click dblclick mousedown", heard);
+    const before = centre();
+
+    const input = openField();
+    fireEvent.mouseDown(input);
+    fireEvent.mouseUp(input);
+    fireEvent.click(input);
+    fireEvent.doubleClick(input);
+    expect(fireEvent.wheel(input, { deltaY: 120 })).toBe(true); // left to the list to scroll
+    expect(heard).not.toHaveBeenCalled();
+
+    // Text selected past the popup's edge: the click goes to what the two ends have in common.
+    const pane = page.map.getPane("mapPane") as HTMLElement;
+    fireEvent.mouseDown(input);
+    fireEvent.mouseUp(container());
+    fireEvent.click(pane);
+    await pause(300);
+    expect(heard).not.toHaveBeenCalled();
+    expect(marker.isPopupOpen()).toBe(true);
+    expect(centre()).toEqual(before);
+
+    // A click of the map's own still closes it.
+    fireEvent.click(pane);
+    expect(marker.isPopupOpen()).toBe(false);
+});
+
+test("removing a photo leaves the popup open", async () => {
+    await setup();
+    const marker = pagePin(page.map, "lock", 10, "Lock", "Lock");
+    addPhotoTo({ kind: "pin", pin: "lock", map: "customs", position: { x: 10, y: 1, z: 0 } });
+    act(() => void marker.openPopup());
+    const cross = screen.getByRole("button", { name: "Remove photo" });
+    // After a real click React renders before the next listener runs: by then the ✕ is in no popup.
+    // eslint-disable-next-line @eslint-react/dom-no-flush-sync
+    cross.closest(".desktop-pin-photos")?.addEventListener("click", () => flushSync(() => {}));
+    fireEvent.click(cross);
+    expect(photos()).toHaveLength(0);
+    expect(cross.isConnected).toBe(false);
+    expect(marker.isPopupOpen()).toBe(true);
+});
+
+test("a transit takes a photo", async () => {
+    await setup();
+    const marker = pagePin(page.map, "extract_transit", 10, "Transit to Woods");
+    act(() => void marker.openPopup());
+    expect(popup()?.textContent).toContain("Transit to Woods");
+    openField();
+    paste();
+    await waitFor(() => expect(thumbnails()).toHaveLength(1));
+    expect(photos()).toMatchObject([
+        {
+            place: { kind: "pin", pin: "transit", map: "customs", position: { x: 10, y: 1, z: 0 } },
+            placeName: "Transit to Woods",
+        },
+    ]);
+    expect(marker.getElement()?.classList.contains("desktop-has-photos")).toBe(true);
+});
+
+test("a photo of one pin shows on that pin only, one of the objective on all", async () => {
+    await setup();
+    const spots = [10, 40].map((x) => ({ x, y: 1, z: 20 }));
+    const markers = spots.map((position) => {
+        const marker = pagePopup("o2").remove();
+        marker.options.position = position;
+        return marker.addTo(page.map);
+    });
+    const shown = markers.map((marker) => () => {
+        act(() => void marker.openPopup());
+        return thumbnails().length;
+    });
+    addPhotoTo({ kind: "objectivePin", objectiveId: "o2", map: "customs", position: spots[0] });
+    expect(shown.map((count) => count())).toEqual([1, 0]);
+    addPhotoTo({ kind: "objective", objectiveId: "o2" });
+    expect(shown.map((count) => count())).toEqual([2, 1]);
+});
+
+test("a pin gone to with 📍 takes photos too", async () => {
+    await setup({ focus: { objectiveId: "o1", token: "a" } });
+    expect(popup()?.contains(addButton())).toBe(true);
+    openField();
+    paste();
+    await waitFor(() => expect(thumbnails()).toHaveLength(1));
+    expect(photos()[0].place).toEqual({
+        kind: "objectivePin",
+        objectiveId: "o1",
+        map: "customs",
+        position: { x: 10, y: 1, z: 20 },
+    });
+    expect(focusPins()[0].classList.contains("desktop-has-photos")).toBe(true);
+    expect(page.map.getCenter().lng).toBeCloseTo(10);
+});
+
+test("undoing a removal brings the photo back to the open popup", async () => {
+    await setup();
+    const marker = pagePin(page.map, "switch", 10, "", "Power switch");
+    addPhotoTo({ kind: "pin", pin: "switch", map: "customs", position: { x: 10, y: 1, z: 0 } });
+    act(() => void marker.openPopup());
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+    expect(thumbnails()).toHaveLength(0);
+    expect(marker.getElement()?.classList.contains("desktop-has-photos")).toBe(false);
+    act(() => void store.dispatch(photoRestored()));
+    expect(thumbnails()).toHaveLength(1);
+    expect(marker.getElement()?.classList.contains("desktop-has-photos")).toBe(true);
+    expect(marker.isPopupOpen()).toBe(true);
+});
+
+test("the next pin's strip starts afresh", async () => {
+    await setup();
+    const [first, second] = [10, 40].map((x) => pagePin(page.map, "lock", x, `Lock ${x}`, "Lock"));
+    act(() => void first.openPopup());
+    fireEvent.change(openField(), { target: { value: "half an addr" } });
+    act(() => void second.openPopup());
+    expect(screen.queryByLabelText(FIELD)).toBeNull();
+    expect(popup()).not.toBeNull();
+});
+
+test("pins drawn with a new map are known as that map's", async () => {
+    const drawn: L.Marker[] = [];
+    page.drawPins = (map, mapKey) => drawn.push(pagePin(map, "lock", drawn.length, mapKey, "Lock"));
+    const { show } = await setup();
+    show({ mapKey: "woods" });
+    expect(drawn).toHaveLength(2);
+    act(() => void drawn[1].openPopup());
+    openField();
+    paste();
+    await waitFor(() => expect(photos()).toHaveLength(1));
+    expect(photos()[0]).toMatchObject({ place: { map: "woods" }, placeName: "woods" });
+});
+
+test("a new map in the same tab has its pins watched", async () => {
+    await setup();
+    act(() => page.renew());
+    const marker = pagePin(page.map, "lock", 10, "Lock", "Lock");
+    act(() => void marker.openPopup());
+    expect(popup()?.contains(addButton())).toBe(true);
+});
+
+test("when the page redraws a pin, the photo on its way still arrives and shows on the new one", async () => {
+    let saved = () => {};
+    invoke.mockImplementation(() => new Promise<void>((resolve) => (saved = resolve)));
+    await setup();
+    const old = pagePin(page.map, "lock", 10, "Lock", "Lock");
+    act(() => void old.openPopup());
+    openField();
+    paste();
+    await waitFor(() => expect(invoke).toHaveBeenCalled());
+    let redrawn = old;
+    act(() => {
+        old.remove(); // closes the popup
+        redrawn = pagePin(page.map, "lock", 10, "Lock", "Lock");
+    });
+    expect(screen.queryByLabelText(FIELD)).toBeNull();
+    await act(async () => saved());
+    await waitFor(() => expect(photos()).toHaveLength(1));
+    expect(redrawn.getElement()?.classList.contains("desktop-has-photos")).toBe(true);
+    act(() => void redrawn.openPopup());
+    expect(thumbnails()).toHaveLength(1);
+    expect(screen.queryByLabelText(FIELD)).toBeNull();
 });

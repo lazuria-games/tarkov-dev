@@ -127,7 +127,9 @@ export function watchPins(
     const contentUpdated = (event: { target: L.Popup }) => {
         const watched = pins.get(event.target._source as L.Marker);
         if (watched) {
-            putInPopup(event.target, hostOf(watched));
+            const host = hostOf(watched);
+            host.style.height = ""; // kept since it last closed
+            putInPopup(event.target, host);
         }
     };
     const hostOf = (watched: Watched): HTMLElement => {
@@ -160,6 +162,8 @@ export function watchPins(
     };
     const popupClosed = ({ popup }: { popup: L.Popup }) => {
         if (open?.popup === popup) {
+            // The photos go at once, and Leaflet takes a moment to fade the popup out: it must not shrink.
+            open.host.style.height = `${open.host.offsetHeight}px`;
             open = null;
             options.onOpen(null);
         }

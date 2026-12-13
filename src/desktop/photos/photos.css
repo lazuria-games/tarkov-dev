@@ -76,6 +76,10 @@
     background: #1b1919;
 }
 
+.desktop-photo-open[aria-disabled="true"] {
+    cursor: default;
+}
+
 .desktop-photo-open img {
     display: block;
     width: 100%;

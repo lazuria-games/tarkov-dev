@@ -1,12 +1,14 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { mockAllIsIntersecting, mockIsIntersecting } from "react-intersection-observer/test-utils";
 
 import { firReducer } from "../fir/firSlice";
-import { notebookReducer } from "../notebook/notebookSlice";
+import { notebookReducer, photoAdded, photosAllowed } from "../notebook/notebookSlice";
+import type { PhotoPlace } from "../notebook/types";
 import * as actualChips from "../labels/LabelChips" with { rstest: "importActual" };
+import * as actualStrip from "../photos/PhotoStrip" with { rstest: "importActual" };
 import {
     questGroupCreated,
     questGroupToggled,
@@ -21,6 +23,11 @@ import QuestsPage from "./QuestsPage";
 
 const { openUrl } = rs.hoisted(() => ({ openUrl: rs.fn<(url: string | URL) => Promise<void>>(async () => {}) }));
 rs.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+const invoke = rs.hoisted(() => rs.fn<(command: string) => Promise<void>>());
+rs.mock("@tauri-apps/api/core", () => ({
+    invoke,
+    convertFileSrc: (name: string, protocol: string) => `http://${protocol}.localhost/${name}`,
+}));
 
 const objective = (id: string, type = "visit") => ({
     id,
@@ -58,6 +65,7 @@ const MAPS = [{ id: "m-customs", name: "Customs", normalizedName: "customs" }];
 
 const hooks = { questsStatus: "succeeded", quests: TASKS, mapsStatus: "succeeded", maps: MAPS };
 const renders: string[] = [];
+const stripRenders: string[] = [];
 let lazyObserver: typeof IntersectionObserver;
 
 // A fresh copy on every call, like the real selector when the shown pins change.
@@ -76,6 +84,15 @@ rs.mock("../labels/LabelChips", () => ({
     default: (props: { targetName: string }) => {
         renders.push(props.targetName);
         return <actualChips.default {...(props as React.ComponentProps<typeof actualChips.default>)} />;
+    },
+}));
+
+// And those of each place's photos.
+rs.mock("../photos/PhotoStrip", () => ({
+    ...actualStrip,
+    default: (props: React.ComponentProps<typeof actualStrip.default>) => {
+        stripRenders.push(props.placeName);
+        return <actualStrip.default {...props} />;
     },
 }));
 
@@ -214,6 +231,81 @@ test("typing a note renders no other row", () => {
     }
     expect(store.getState().notebook.data.notes["q-alpha"]).toBe("ab ");
     expect(renders).toEqual([]);
+});
+
+let lastPhoto = 0;
+const addPhotoTo = (store: ReturnType<typeof makeStore>, place: PhotoPlace) => {
+    lastPhoto++;
+    const id = `00000000-0000-4000-8000-${String(lastPhoto).padStart(12, "0")}`;
+    act(() => void store.dispatch(photoAdded({ id, place, placeName: "", addedAt: lastPhoto })));
+};
+const thumbnailNames = (within: Element | null | undefined) =>
+    [...(within?.querySelectorAll(".desktop-photo-open") ?? [])].map((button) => button.getAttribute("aria-label"));
+const objectiveBlock = (id: string) => screen.getByText(`Objective ${id}`).closest(".desktop-objective");
+const questPhotos = () => screen.getByRole("heading", { name: "Photos" }).parentElement;
+
+test("a photo of a pin shows under its objective", () => {
+    const { store } = renderPage();
+    fireEvent.click(rowHeader("Alpha"));
+    const position = { x: 1, y: 2, z: 3 };
+    addPhotoTo(store, { kind: "objectivePin", objectiveId: "o-alpha", map: "customs", position });
+    addPhotoTo(store, { kind: "objective", objectiveId: "o-alpha" });
+    addPhotoTo(store, { kind: "objective", objectiveId: "o-bravo" });
+    const name = "Alpha: Objective o-alpha";
+    expect(thumbnailNames(objectiveBlock("o-alpha"))).toEqual([`Photo 1 of 2: ${name}`, `Photo 2 of 2: ${name}`]);
+    expect(thumbnailNames(questPhotos())).toEqual([]);
+});
+
+test("the quest's photos show apart from its objectives'", () => {
+    const { store } = renderPage();
+    fireEvent.click(rowHeader("Alpha"));
+    addPhotoTo(store, { kind: "quest", questId: "q-alpha" });
+    addPhotoTo(store, { kind: "quest", questId: "q-bravo" });
+    expect(thumbnailNames(questPhotos())).toEqual(["Photo 1 of 1: Alpha"]);
+    expect(thumbnailNames(objectiveBlock("o-alpha"))).toEqual([]);
+});
+
+test("a photo can be added to an objective and to the quest", async () => {
+    invoke.mockReset().mockResolvedValue(undefined);
+    const bytes = new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 \0\0\0\0\0");
+    const image = Object.assign(new Blob([bytes]), { arrayBuffer: async () => bytes.buffer }); // jsdom's has none
+    rs.stubGlobal(
+        "fetch",
+        rs.fn(async () => ({ ok: true, headers: new Headers(), blob: async () => image })),
+    );
+    rs.stubGlobal(
+        "createImageBitmap",
+        rs.fn(async () => ({ width: 8, height: 6, close: () => {} })),
+    );
+    try {
+        const { store } = renderPage();
+        store.dispatch(photosAllowed());
+        fireEvent.click(rowHeader("Alpha"));
+        for (const block of [objectiveBlock("o-alpha"), questPhotos()]) {
+            fireEvent.click(within(block as HTMLElement).getByRole("button", { name: "+ Photo" }));
+            const field = within(block as HTMLElement).getByLabelText("Paste an image or its address");
+            fireEvent.paste(field, { clipboardData: { files: [], getData: () => "https://example.com/a.webp" } });
+            await waitFor(() => expect(thumbnailNames(block)).toHaveLength(1));
+        }
+        expect(store.getState().notebook.data.photos).toMatchObject([
+            { place: { kind: "objective", objectiveId: "o-alpha" }, placeName: "Alpha: Objective o-alpha" },
+            { place: { kind: "quest", questId: "q-alpha" }, placeName: "Alpha" },
+        ]);
+    } finally {
+        rs.unstubAllGlobals();
+    }
+});
+
+test("adding a photo renders no other row", () => {
+    const { store } = renderPage();
+    fireEvent.click(rowHeader("Alpha"));
+    fireEvent.click(rowHeader("Bravo"));
+    renders.length = 0;
+    stripRenders.length = 0;
+    addPhotoTo(store, { kind: "objective", objectiveId: "o-alpha" });
+    addPhotoTo(store, { kind: "quest", questId: "q-alpha" });
+    expect(renders).toEqual([]);
+    expect(stripRenders).toEqual(["Alpha: Objective o-alpha", "Alpha"]);
 });
 
 const rowHeader = (name: string) => screen.getByRole("button", { name: new RegExp(`${name} Accepted`) });

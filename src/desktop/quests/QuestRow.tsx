@@ -1,9 +1,12 @@
 import { type SyntheticEvent, memo } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { shallowEqual, useDispatch, useSelector } from "react-redux";
 import { Accordion, AccordionDetails, AccordionSummary, Checkbox, MenuItem, TextField } from "@mui/material";
 
 import LabelChips, { type LabelEdit } from "../labels/LabelChips";
 import NotesBox from "../notebook/NotesBox";
+import { objectivePhotos, pinPhotos, selectPhotosByPlace } from "../notebook/places";
+import type { PhotoPlace } from "../notebook/types";
+import PhotoStrip from "../photos/PhotoStrip";
 import { openLink } from "../shell/open-link";
 import type { Label } from "../labels/types";
 import type { DesktopDispatch, DesktopRootState } from "../store";
@@ -61,6 +64,27 @@ function PinSelect({ id, value }: { id: string; value: PinOverride | undefined }
     );
 }
 
+// These read the photos themselves, and compare them one by one as each call makes a new array: so a
+// photo added elsewhere renders neither the row nor these.
+function ObjectivePhotos({ objectiveId, name }: { objectiveId: string; name: string }) {
+    const photos = useSelector(
+        (root: DesktopRootState) => objectivePhotos(root.notebook.data.photos, objectiveId),
+        shallowEqual,
+    );
+    return <PhotoStrip place={{ kind: "objective", objectiveId }} placeName={name} photos={photos} />;
+}
+
+function QuestPhotos({ questId, name }: { questId: string; name: string }) {
+    const place: PhotoPlace = { kind: "quest", questId };
+    const photos = useSelector((root: DesktopRootState) => pinPhotos(selectPhotosByPlace(root), place), shallowEqual);
+    return (
+        <div className="desktop-quest-photos">
+            <h4 className="desktop-quest-photos-title">Photos</h4>
+            <PhotoStrip place={place} placeName={name} photos={photos} />
+        </div>
+    );
+}
+
 // Only mounted while the row is open, so it reads the ticks and overrides itself.
 function Objectives({
     quest,
@@ -103,6 +127,7 @@ function Objectives({
                             </button>
                         ))}
                     <PinSelect id={objective.id} value={overrides[objective.id]} />
+                    <ObjectivePhotos objectiveId={objective.id} name={`${quest.name}: ${objective.description}`} />
                 </div>
             ))}
         </>
@@ -225,6 +250,7 @@ function QuestRow({
             <AccordionDetails>
                 <Objectives quest={quest} pinMaps={pinMaps} onShowPins={onShowPins} />
                 <NotesBox questId={questId} />
+                <QuestPhotos questId={questId} name={quest.name} />
             </AccordionDetails>
         </Accordion>
     );

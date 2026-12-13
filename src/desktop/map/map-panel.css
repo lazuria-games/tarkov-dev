@@ -208,3 +208,19 @@ button.desktop-panel-icon {
 .leaflet-control-map-settings [for="expandMapLegend"] {
     display: none;
 }
+
+/* The photos in a pin's popup, whose width pin-photos.css sets. */
+.desktop-pin-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 8px;
+}
+
+/* A long list scrolls instead of making the popup taller than the map, and the page never with it. */
+.desktop-pin-strip .desktop-photo-list {
+    max-height: 170px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    color-scheme: dark; /* the scrollbar */
+}

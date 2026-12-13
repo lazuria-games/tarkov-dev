@@ -90,14 +90,39 @@
     border-color: #f2a93b;
 }
 
+/* Wraps: the objective's photos take lines of their own below it. */
 .desktop-objective {
     display: flex;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
     align-items: center;
 }
 
+/* The buttons go to the next line before a text gets narrower than this. */
 .desktop-objective-text {
-    flex: 1;
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+/* Below the text, not below the checkbox. */
+.desktop-objective .desktop-photo-field,
+.desktop-objective .desktop-photo-list {
+    flex-basis: calc(100% - 46px);
+    margin-left: 46px;
+}
+
+.desktop-quest-photos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.desktop-quest-photos-title {
+    margin: 0;
+    font-size: 14px;
+    color: #b8b8b8;
 }
 
 /* The fork's MUI theme is in light mode; give the quest rows the site's dark panel look. */

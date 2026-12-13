@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider, useSelector } from "react-redux";
 
-import { photoAdded, photoRemoved, photosAllowed } from "../notebook/notebookSlice";
+import { notebookLoaded, photoAdded, photoRemoved, photosAllowed } from "../notebook/notebookSlice";
 import type { Photo, PhotoPlace } from "../notebook/types";
 import { createDesktopStore, type DesktopRootState } from "../store";
 import PhotoStrip from "./PhotoStrip";
@@ -51,6 +51,7 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    Reflect.deleteProperty(document, "fullscreenElement");
     rs.unstubAllGlobals();
 });
 
@@ -326,4 +327,60 @@ test("the large view of one photo has no arrows, and a click outside closes it",
     fireEvent.mouseDown(outside);
     fireEvent.click(outside);
     expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+// As when the map takes the whole screen or gives it back; jsdom has no full screen.
+const fullScreen = (element: Element | null) =>
+    act(() => {
+        Object.defineProperty(document, "fullscreenElement", { configurable: true, value: element });
+        document.dispatchEvent(new Event("fullscreenchange"));
+    });
+const LEAVE = "Leave full screen to see it large";
+
+test("in full screen a photo doesn't open large, where it would be unseen and take the focus", () => {
+    store.dispatch(photoAdded(photo(1)));
+    show();
+    expect(thumbnails()[0].title).toBe("");
+    fullScreen(document.body);
+    openField();
+    fireEvent.click(thumbnails()[0]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(field());
+    expect(thumbnails()[0].title).toBe(LEAVE);
+    expect(thumbnails()[0].getAttribute("aria-disabled")).toBe("true");
+
+    fullScreen(null);
+    expect(screen.queryByRole("dialog")).toBeNull(); // that click isn't remembered
+    expect(thumbnails()[0].title).toBe("");
+    fireEvent.click(thumbnails()[0]);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
+test("a large photo closes when full screen begins", () => {
+    store.dispatch(photoAdded(photo(1)));
+    show();
+    fireEvent.click(thumbnails()[0]);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fullScreen(document.body);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(openField()).toBe(document.activeElement);
+    fullScreen(null);
+    expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a photo not found is tried again when the progress is replaced, and not before", () => {
+    const missing = () => screen.queryByText("Photo not found");
+    store.dispatch(photoAdded(photo(1)));
+    show();
+    fireEvent.error(thumbnails()[0].querySelector("img") as HTMLImageElement);
+    act(() => void store.dispatch(photoAdded(photo(2))));
+    act(() => void store.dispatch(photoRemoved(photo(2).id)));
+    expect(missing()).toBeTruthy();
+
+    // The import put the file there.
+    act(() => void store.dispatch(notebookLoaded({ notes: {}, photos: [photo(1)] })));
+    expect(missing()).toBeNull();
+    expect(thumbnails()).toHaveLength(1);
+    fireEvent.error(thumbnails()[0].querySelector("img") as HTMLImageElement);
+    expect(missing()).toBeTruthy();
 });

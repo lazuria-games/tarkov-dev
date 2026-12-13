@@ -11,6 +11,7 @@ import type { DesktopRootState } from "../store";
 import { objectiveTicked, pinOverrideSet } from "../tracker/trackerSlice";
 import { showFocusPins } from "./focus-pins";
 import MapPanel from "./MapPanel";
+import PinPhotos from "./PinPhotos";
 import {
     addPopupControls,
     type PopupActions,
@@ -170,6 +171,8 @@ export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props
 
     return (
         <div className="desktop-map">
+            {/* Its effects run before the ones above, so the pins gone to are watched from the start. */}
+            {drawn && <PinPhotos map={drawn.map} mapKey={mapKey} />}
             <MapPanel
                 mapKey={mapKey}
                 layers={drawn?.map.layerControl.getContainer() ?? null}

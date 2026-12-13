@@ -1,4 +1,4 @@
-import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSelector, useStore } from "react-redux";
 
 import { photoFailed, photoRemoved } from "../notebook/notebookSlice";
@@ -12,28 +12,50 @@ import "./photos.css";
 
 const FIELD_LABEL = "Paste an image or its address";
 
+// The map's full screen shows nothing but the map.
+const inFullScreen = () => Boolean(document.fullscreenElement);
+function onFullScreen(listener: () => void) {
+    document.addEventListener("fullscreenchange", listener);
+    return () => document.removeEventListener("fullscreenchange", listener);
+}
+
 type Props = {
     place?: PhotoPlace; // without it nothing can be added
     placeName: string;
     photos: Photo[];
 };
 
-type ThumbnailProps = { photo: Photo; name: string; onOpen: () => void; onRemove: () => void };
+type ThumbnailProps = {
+    photo: Photo;
+    name: string;
+    canOpen: boolean;
+    onOpen: () => void;
+    onRemove: () => void;
+};
 
-function Thumbnail({ photo, name, onOpen, onRemove }: ThumbnailProps) {
-    const [missing, setMissing] = useState(false);
+function Thumbnail({ photo, name, canOpen, onOpen, onRemove }: ThumbnailProps) {
+    // The photo itself, not a yes or no: an import, which may bring the file, lists new ones.
+    const [failed, setFailed] = useState<Photo | null>(null);
+    const missing = failed === photo;
     return (
         <div className="desktop-photo">
             {missing ? (
                 <div className="desktop-photo-box">Photo not found</div>
             ) : (
-                <button type="button" className="desktop-photo-open" aria-label={name} onClick={onOpen}>
+                <button
+                    type="button"
+                    className="desktop-photo-open"
+                    aria-label={name}
+                    aria-disabled={!canOpen}
+                    title={canOpen ? undefined : "Leave full screen to see it large"}
+                    onClick={canOpen ? onOpen : undefined}
+                >
                     <img
                         alt=""
                         loading="lazy"
                         referrerPolicy="no-referrer"
                         src={photoSource(photo)}
-                        onError={() => setMissing(true)}
+                        onError={() => setFailed(photo)}
                     />
                 </button>
             )}
@@ -77,6 +99,11 @@ export default function PhotoStrip({ place, placeName, photos }: Props) {
     const [adding, setAdding] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [viewedId, setViewedId] = useState<string | null>(null);
+    // There the large view would be unseen and still keep the focus to itself.
+    const fullScreen = useSyncExternalStore(onFullScreen, inFullScreen);
+    if (fullScreen && viewedId !== null) {
+        setViewedId(null);
+    }
 
     const setField = (isOpen: boolean) => {
         setOpen(isOpen);
@@ -191,6 +218,7 @@ export default function PhotoStrip({ place, placeName, photos }: Props) {
                             key={photo.id}
                             photo={photo}
                             name={`Photo ${index + 1} of ${photos.length}: ${placeName}`}
+                            canOpen={!fullScreen}
                             onOpen={() => setViewedId(photo.id)}
                             onRemove={() => remove(photo, index)}
                         />
