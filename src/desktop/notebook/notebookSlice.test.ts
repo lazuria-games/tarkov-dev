@@ -1,10 +1,12 @@
 import { expect, test } from "@rstest/core";
 
 import {
+    failureForgotten,
     notebookLoaded,
     notebookReducer,
     noteSet,
     photoAdded,
+    photoFailed,
     photoRemoved,
     photoRestored,
     photosAllowed,
@@ -28,7 +30,7 @@ const ids = (state: typeof start) => state.data.photos.map((entry) => entry.id);
 
 test("starts unloaded and without photos allowed", () => {
     const initial = notebookReducer(undefined, { type: "init" });
-    expect(initial).toEqual({ data: emptyNotebook, loaded: false, canAddPhotos: false, removed: null });
+    expect(initial).toEqual({ data: emptyNotebook, loaded: false, canAddPhotos: false, removed: null, failure: null });
     expect(start.loaded).toBe(true);
     expect(start.canAddPhotos).toBe(false);
     expect(notebookReducer(start, photosAllowed()).canAddPhotos).toBe(true);
@@ -106,6 +108,18 @@ test("forgetting the removed photo and allowing photos change nothing that is sa
     expect(forgotten.removed).toBeNull();
     expect(forgotten.data).toBe(removed.data);
     expect(notebookReducer(removed, photosAllowed()).data).toBe(removed.data);
+});
+
+test("a failure is kept until it is forgotten, beside the removed photo and outside what is saved", () => {
+    const removed = notebookReducer(withPhotos(photo(1), photo(2)), photoRemoved(id(1)));
+    const failed = notebookReducer(removed, photoFailed("This is not an image."));
+    expect(failed.failure).toBe("This is not an image.");
+    expect(failed.removed).toEqual(photo(1));
+    expect(failed.data).toBe(removed.data);
+    const forgotten = notebookReducer(failed, failureForgotten());
+    expect(forgotten.failure).toBeNull();
+    expect(forgotten.removed).toEqual(photo(1));
+    expect(forgotten.data).toBe(removed.data);
 });
 
 test("a note leaves the photos' list as it was, so nothing of the photos renders", () => {

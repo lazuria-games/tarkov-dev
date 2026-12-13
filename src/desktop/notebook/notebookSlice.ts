@@ -12,9 +12,17 @@ export type NotebookSliceState = {
     canAddPhotos: boolean;
     // The photo last removed, for Undo. Not saved.
     removed: Photo | null;
+    // Why a photo wasn't added, when the place it was for no longer shows. Not saved.
+    failure: string | null;
 };
 
-const initialState: NotebookSliceState = { data: emptyNotebook, loaded: false, canAddPhotos: false, removed: null };
+const initialState: NotebookSliceState = {
+    data: emptyNotebook,
+    loaded: false,
+    canAddPhotos: false,
+    removed: null,
+    failure: null,
+};
 
 const notebookSlice = createSlice({
     name: "notebook",
@@ -51,6 +59,12 @@ const notebookSlice = createSlice({
         removedForgotten(state) {
             state.removed = null;
         },
+        photoFailed(state, action: PayloadAction<string>) {
+            state.failure = action.payload;
+        },
+        failureForgotten(state) {
+            state.failure = null;
+        },
         photosAllowed(state) {
             state.canAddPhotos = true;
         },
@@ -58,5 +72,14 @@ const notebookSlice = createSlice({
 });
 
 export const notebookReducer = notebookSlice.reducer;
-export const { notebookLoaded, noteSet, photoAdded, photoRemoved, photoRestored, removedForgotten, photosAllowed } =
-    notebookSlice.actions;
+export const {
+    notebookLoaded,
+    noteSet,
+    photoAdded,
+    photoRemoved,
+    photoRestored,
+    removedForgotten,
+    photoFailed,
+    failureForgotten,
+    photosAllowed,
+} = notebookSlice.actions;

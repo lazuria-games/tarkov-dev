@@ -1,0 +1,180 @@
+/* Used in a quest row and in a map popup 240px wide: the button stays on the line it is put on, the
+   field and the list take lines of their own in a wrapping row. The site gives every button a gold
+   background and a height of 40px. */
+.desktop-photo-add {
+    flex: none;
+    height: auto;
+    padding: 2px 8px;
+    font-size: 12px;
+    color: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #555;
+    border-radius: 10px;
+}
+
+.desktop-photo-add:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.desktop-photo-field,
+.desktop-photo-list {
+    flex: 1 0 100%;
+    min-width: 0;
+}
+
+.desktop-photo-field input[type="text"] {
+    width: 100%;
+    max-width: 480px;
+    padding: 6px 8px;
+    font-size: 13px;
+}
+
+/* A system's message can hold a long path. */
+.desktop-photo-error {
+    padding-top: 4px;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    color: #f2a93b;
+}
+
+.desktop-photo-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.desktop-photo {
+    position: relative; /* the mark and the ✕ are placed in it */
+}
+
+.desktop-photo,
+.desktop-photo-box {
+    flex: none;
+    width: 96px;
+    height: 72px;
+}
+
+.desktop-photo-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    font-size: 12px;
+    color: #b8b8b8;
+    text-align: center;
+    border: 1px dashed #555;
+}
+
+.desktop-photo-open {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: zoom-in;
+    background: #1b1919;
+}
+
+.desktop-photo-open img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.desktop-photo-online {
+    position: absolute;
+    bottom: 2px;
+    left: 2px;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 14px;
+    color: #fff;
+    pointer-events: none;
+    background-color: rgb(0 0 0 / 0.7);
+}
+
+.desktop-photo-remove {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 20px;
+    height: 20px;
+    font-size: 12px;
+    line-height: 1;
+    color: #fff;
+    cursor: pointer;
+    background-color: rgb(0 0 0 / 0.7);
+    opacity: 0;
+}
+
+.desktop-photo:hover .desktop-photo-remove,
+.desktop-photo:focus-within .desktop-photo-remove {
+    opacity: 1;
+}
+
+/* The dialog's paper is only as large as the photo, so that a click beside it counts as outside. */
+.desktop-photo-viewer .MuiDialog-paper {
+    max-height: none;
+    margin: 0;
+    overflow: visible;
+    color: #fff;
+    background: none;
+    outline: 0;
+    box-shadow: none;
+}
+
+.desktop-photo-viewer .MuiBackdrop-root {
+    background-color: rgb(0 0 0 / 0.85);
+}
+
+/* Leaves room for the arrows. */
+.desktop-photo-large {
+    display: block;
+    max-width: calc(100vw - 136px);
+    max-height: calc(100vh - 32px);
+}
+
+.desktop-photo-missing {
+    padding: 24px;
+}
+
+/* At the sides of the window, so they stay put whatever the photo's size. */
+.desktop-photo-step {
+    position: fixed;
+    top: calc(50% - 32px);
+    width: 48px;
+    height: 64px;
+    font-size: 40px;
+    line-height: 1;
+    color: #fff;
+    cursor: pointer;
+    background-color: rgb(0 0 0 / 0.5);
+}
+
+.desktop-photo-previous {
+    left: 10px;
+}
+
+.desktop-photo-next {
+    right: 10px;
+}
+
+/* Dark like the dialogs: the theme does that for MuiDialog only. */
+.desktop-photo-message .MuiSnackbarContent-root {
+    overflow-wrap: anywhere; /* a system's message can hold a long path */
+    color: var(--color-gold-one);
+    background-color: var(--color-gunmetal-dark);
+    border: 1px solid #444;
+}
+
+.desktop-photo-undo {
+    height: auto;
+    padding: 4px 10px;
+    font-weight: bold;
+    color: #e5e200;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #444;
+}
