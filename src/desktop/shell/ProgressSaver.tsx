@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSelector } from "react-redux";
 
+import { closeWindow, onClosing } from "../game-files/tauri-bridge";
 import { type DesktopSettings, savePersisted } from "../persistence";
 import type { DesktopRootState } from "../store";
 
@@ -18,7 +19,7 @@ const SAVE_DELAY_MS = 500;
 // Changes without a pause between them, as while typing, don't put the write off for longer than this.
 const MAX_WAIT_MS = 2000;
 
-// Writes progress.json shortly after the last change, once it has been read. A component of its
+// Writes progress.json shortly after the last change, once it has been read, and before the app closes. A component of its
 // own, showing nothing, so that a letter typed in a note doesn't render the whole app.
 export default function ProgressSaver({ canSave, settings, onSaved, onFailed }: Props): null {
     const tracker = useSelector((root: DesktopRootState) => root.tracker.data);
@@ -34,6 +35,8 @@ export default function ProgressSaver({ canSave, settings, onSaved, onFailed }: 
 
     // When the first change not written yet was made; null when there is none.
     const firstChangeRef = useRef<number | null>(null);
+    // Writes that change without waiting any longer.
+    const writeRef = useRef<(() => Promise<void>) | null>(null);
 
     useEffect(() => {
         if (!canSave || !loaded) {
@@ -42,14 +45,28 @@ export default function ProgressSaver({ canSave, settings, onSaved, onFailed }: 
         const now = Date.now();
         firstChangeRef.current ??= now;
         const delay = Math.min(SAVE_DELAY_MS, Math.max(0, firstChangeRef.current + MAX_WAIT_MS - now));
-        const timer = setTimeout(() => {
+        const write = () => {
+            clearTimeout(timer);
             firstChangeRef.current = null;
-            savePersisted({ settings, tracker, fir, views, notes: notebook.notes, photos: notebook.photos })
+            writeRef.current = null;
+            return savePersisted({ settings, tracker, fir, views, notes: notebook.notes, photos: notebook.photos })
                 .then(() => callbacksRef.current.onSaved())
                 .catch((error) => callbacksRef.current.onFailed(error));
-        }, delay);
+        };
+        const timer = setTimeout(write, delay);
+        writeRef.current = write;
         return () => clearTimeout(timer);
     }, [canSave, loaded, settings, tracker, fir, views, notebook]);
+
+    useEffect(() => {
+        const listening = onClosing(async () => {
+            await writeRef.current?.();
+            await closeWindow();
+        });
+        // Without it the window closes by itself after its wait.
+        listening.catch((error) => console.error("The app can't tell when its window closes:", error));
+        return () => void listening.then((stop) => stop()).catch(() => {});
+    }, []);
 
     return null;
 }

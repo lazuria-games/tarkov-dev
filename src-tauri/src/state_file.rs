@@ -8,16 +8,25 @@ use tauri::{AppHandle, Manager};
 pub const STATE_FILE: &str = "progress.json";
 
 /// Writes `name` in `dir` without ever leaving a half-written file: the new contents go to
-/// `name.tmp`, the current file is copied to `name.bak`, then `.tmp` replaces `name`.
+/// `name.tmp`, the current file is copied to `name.bak`, then `.tmp` replaces `name`. After a power
+/// cut too, `name` is either the old file or the new one.
 pub fn write_atomic(dir: &Path, name: &str, contents: &str) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let target = dir.join(name);
     let temp = dir.join(format!("{name}.tmp"));
-    fs::write(&temp, contents)?;
+    write_synced(&temp, contents.as_bytes())?;
     if target.exists() {
         fs::copy(&target, dir.join(format!("{name}.bak")))?;
     }
     fs::rename(&temp, &target)
+}
+
+/// Returns once the bytes are on the disk. Renamed before that, a power cut could leave the new
+/// name on an empty file.
+pub fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 pub fn read_optional(dir: &Path, name: &str) -> io::Result<Option<String>> {

@@ -1,6 +1,7 @@
 import { type MouseEvent, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { TextField } from "@mui/material";
+import { ErrorBoundary } from "react-error-boundary";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -92,9 +93,12 @@ export default function NotesBox({ questId }: { questId: string }) {
         <div className="desktop-notes">
             <h4 className="desktop-notes-title">Notes</h4>
             <div className="desktop-notes-text">
-                <Markdown remarkPlugins={[remarkGfm]} urlTransform={urlTransform} components={components}>
-                    {note}
-                </Markdown>
+                {/* Thousands of nested quotes are too much for it: the note must stay within reach. */}
+                <ErrorBoundary fallback={<p>{note}</p>} resetKeys={[note]}>
+                    <Markdown remarkPlugins={[remarkGfm]} urlTransform={urlTransform} components={components}>
+                        {note}
+                    </Markdown>
+                </ErrorBoundary>
             </div>
             <button type="button" className="desktop-notes-button" onClick={() => edit(note)}>
                 Edit

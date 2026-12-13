@@ -13,12 +13,29 @@ import { defaultViews } from "../views/types";
 import { viewsLoaded } from "../views/viewsSlice";
 import ProgressSaver from "./ProgressSaver";
 
-// Only the write itself is faked.
-const tauri = rs.hoisted(() => ({ saved: [] as { at: number; contents: string }[], error: null as string | null }));
+// Only the write itself, and the window closing, are faked.
+const tauri = rs.hoisted(() => ({
+    commands: [] as string[],
+    saved: [] as { at: number; contents: string }[],
+    error: null as string | null,
+    close: null as (() => void) | null, // the window's ✕, while the app listens
+}));
 rs.mock("@tauri-apps/api/core", () => ({
-    invoke: async (_command: string, args: { contents: string }) => {
-        tauri.saved.push({ at: Date.now(), contents: args.contents });
-        if (tauri.error) throw tauri.error;
+    invoke: async (command: string, args: { contents: string }) => {
+        tauri.commands.push(command);
+        if (command === "save_state") {
+            tauri.saved.push({ at: Date.now(), contents: args.contents });
+            if (tauri.error) throw tauri.error;
+        }
+    },
+}));
+rs.mock("@tauri-apps/api/event", () => ({
+    listen: async (event: string, listener: () => void) => {
+        expect(event).toBe("closing");
+        tauri.close = listener;
+        return () => {
+            tauri.close = null;
+        };
     },
 }));
 rs.mock("@tauri-apps/api/path", () => ({ documentDir: async () => "", join: async () => "" }));
@@ -29,6 +46,7 @@ beforeEach(() => {
     rs.useFakeTimers();
     tauri.saved = [];
     tauri.error = null;
+    tauri.commands = [];
 });
 afterEach(() => {
     cleanup();
@@ -62,6 +80,7 @@ async function startSaver() {
     await pass(500);
     expect(tauri.saved).toHaveLength(1);
     tauri.saved = [];
+    tauri.commands = [];
     onSaved.mockClear();
     const start = Date.now();
     const type = (text: string) => act(() => void store.dispatch(noteSet({ questId: "q1", text })));
@@ -136,4 +155,34 @@ test("a failed save is reported and the next change is saved as usual", async ()
     await pass(500);
     expect(times()).toEqual([500, 4000]);
     expect(onSaved).toHaveBeenCalledTimes(1);
+});
+
+const close = async () => {
+    act(() => void tauri.close?.());
+    await pass(0);
+};
+
+test("closing the app writes the last change first, once", async () => {
+    const { type, times } = await startSaver();
+    type("a");
+    await pass(100);
+    await close();
+    expect(tauri.commands).toEqual(["save_state", "close_window"]);
+    expect(lastNotes()).toEqual({ q1: "a" });
+    await pass(5000);
+    expect(times()).toEqual([100]);
+});
+
+test("closing the app with nothing to write only closes it", async () => {
+    await startSaver();
+    await close();
+    expect(tauri.commands).toEqual(["close_window"]);
+});
+
+test("the app closes even when the last change can't be written", async () => {
+    const { type } = await startSaver();
+    tauri.error = "disk full";
+    type("a");
+    await close();
+    expect(tauri.commands).toEqual(["save_state", "close_window"]);
 });

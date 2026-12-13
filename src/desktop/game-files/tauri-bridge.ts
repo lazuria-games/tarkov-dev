@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { documentDir, join } from "@tauri-apps/api/path";
 
 import type { ScreenshotFile } from "../position/types";
@@ -34,6 +35,15 @@ export function loadState(): Promise<string | null> {
 
 export function saveState(contents: string): Promise<void> {
     return invoke("save_state", { contents });
+}
+
+// Calls the listener when the player closes the window. The window waits up to 2 seconds for closeWindow.
+export function onClosing(listener: () => void): Promise<() => void> {
+    return listen("closing", listener);
+}
+
+export function closeWindow(): Promise<void> {
+    return invoke("close_window");
 }
 
 // Copies progress.json to progress.v<version>.json before a newer format replaces it.

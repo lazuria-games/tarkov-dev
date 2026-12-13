@@ -1,11 +1,11 @@
 // The player's photos: WebP files in the `photos` folder of the app data folder, under names
 // made by the app. Nothing else of the app writes there.
 
-use crate::state_file::{STATE_FILE, data_dir, read_optional};
+use crate::state_file::{STATE_FILE, data_dir, read_optional, write_synced};
 use serde_json::Value;
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 use tauri::AppHandle;
 use tauri::http::header::{CACHE_CONTROL, CONTENT_TYPE};
@@ -79,14 +79,6 @@ pub fn write_photo(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
             let _ = fs::remove_file(&temp);
             error.to_string()
         })
-}
-
-/// Returns once the bytes are on the disk. Renamed before that, a power cut could leave the
-/// photo's name on an empty file.
-fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = File::create(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
 }
 
 /// File names of the photos a progress file lists. None when the text isn't a progress file;

@@ -145,3 +145,15 @@ test("progress replaced while editing drops the draft; typing never closes the b
     expect(screen.getByText("imported")).toBeTruthy();
     expect(saved(store)).toBe("imported");
 });
+
+test("a note that can't be formatted shows as it was typed, and can be put right", () => {
+    const error = rs.spyOn(console, "error").mockImplementation(() => {});
+    const store = setup(">".repeat(5000) + " too deep");
+    expect(screen.getByText(/too deep$/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Notes" }), { target: { value: "**fine**" } });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByText("fine").tagName).toBe("STRONG");
+    expect(saved(store)).toBe("**fine**");
+    error.mockRestore();
+});

@@ -270,6 +270,9 @@ test("without saved progress the button says why it is off", () => {
     show();
     expect(addButton().disabled).toBe(true);
     expect(addButton().title).toBe("Photos are off: progress.json could not be read.");
+    act(() => void store.dispatch(notebookLoaded({ notes: {}, photos: [] }))); // old files are being deleted
+    expect(addButton().disabled).toBe(true);
+    expect(addButton().title).toBe("The app is still starting.");
 });
 
 test("without a place photos can only be seen and removed", () => {
