@@ -32,6 +32,18 @@ test("two steps each way", () => {
     expect(nearNodes(graph, "missing", 2).size).toBe(0);
 });
 
+test("a circle hides nothing of what a quest leads to or needs", () => {
+    // a -> b -> c -> a, c -> d, e -> b.
+    const circle: QuestGraph = {
+        lanes: [],
+        nodes: [q("a"), q("b"), q("c"), q("d"), q("e"), q("other")],
+        links: [link("a", "b"), link("b", "c"), link("c", "a"), link("c", "d"), link("e", "b")],
+    };
+    expect([...litNodes(circle, "a")].sort()).toEqual(["a", "b", "c", "d", "e"]);
+    expect([...nearNodes(circle, "a", 3)].sort()).toEqual(["a", "b", "c", "d", "e"]);
+    expect([...nearNodes(circle, "a", 1)].sort()).toEqual(["a", "b", "c"]);
+});
+
 test("a long chain does not overflow the stack", () => {
     const ids = Array.from({ length: 20000 }, (_, i) => `n${i}`);
     const chain: QuestGraph = {

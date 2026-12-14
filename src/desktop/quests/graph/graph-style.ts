@@ -9,7 +9,10 @@ export const BAND_PAD = 20;
 // Below this zoom the boxes take their bright colors.
 export const FAR_ZOOM = 0.4;
 
-const FONT = 'bender, "Segoe UI", sans-serif'; // as the rest of the app
+// As the rest of the app. cytoscape keeps pictures of the names by the text of their style, so a font
+// that arrives later needs another text to be drawn.
+const FONT = 'bender, "Segoe UI", sans-serif';
+export const LATE_FONT = "bender, sans-serif";
 
 const halfWidth = (node: GraphNode) => (node.kind === "gate" ? BOX.gateWidth : BOX.width) / 2;
 
@@ -52,6 +55,7 @@ export function graphElements(graph: QuestGraph, layout: GraphLayout): ElementDe
             label: node.kind === "gate" ? node.label : node.name,
         },
         position: { ...at(node.id) },
+        pannable: true, // a drag that starts on a box moves the graph too
         classes: node.kind,
     }));
     const lines = graph.links.flatMap((link): ElementDefinition[] => {

@@ -48,8 +48,25 @@ test("nothing overlaps", () => {
         if (next() < 0.6) links.push(link(`q${Math.floor(next() * i)}`, `q${i}`));
         if (next() < 0.2) links.push(link(`q${Math.floor(next() * i)}`, `q${i}`));
     }
+    // Each trader has three gates, in front of quests of their own.
+    for (let trader = 0; trader < traders; trader++) {
+        for (let level = 1; level <= 3; level++) {
+            const gate = gateNode(`g${trader}-${level}`, `t${trader + 1}`, level, level + 1);
+            nodes.push(gate);
+            for (let n = 0; n < 3; n++) {
+                const index = trader + traders * Math.floor(next() * 45);
+                if (!links.some((l) => l.from === gate.id && l.to === `q${index}`)) {
+                    links.push({ from: gate.id, to: `q${index}`, kind: "gate" });
+                }
+            }
+        }
+    }
     const graph: QuestGraph = { lanes: lanes(traders), nodes, links };
     const layout = layoutGraph(graph);
+    for (const { from, to } of links) {
+        const gap = layout.positions.get(to)!.x - layout.positions.get(from)!.x;
+        if (gap < BOX.width) throw new Error(`${to} is not to the right of ${from}`);
+    }
     const placed = nodes.map((node) => ({ node, at: layout.positions.get(node.id)! }));
     expect(placed.every((p) => p.at)).toBe(true);
 

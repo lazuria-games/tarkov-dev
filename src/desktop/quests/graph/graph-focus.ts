@@ -42,10 +42,13 @@ function reach(start: string, next: Neighbours, steps: number, into: Set<string>
 function around(graph: QuestGraph, id: string, steps: number): Set<string> {
     const result = new Set<string>();
     if (!graph.nodes.some((node) => node.id === id)) return result;
-    result.add(id);
     const { before, after } = neighbours(graph);
+    // Each way on its own: in a circle of quests, one found backwards still leads on to others.
+    const ahead = new Set([id]);
+    result.add(id);
     reach(id, before, steps, result);
-    reach(id, after, steps, result);
+    reach(id, after, steps, ahead);
+    for (const other of ahead) result.add(other);
     return result;
 }
 

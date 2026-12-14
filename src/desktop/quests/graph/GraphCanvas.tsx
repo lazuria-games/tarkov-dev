@@ -6,7 +6,7 @@ import { STATE_LABELS } from "../quest-text";
 import { STATE_COLORS } from "./graph-colors";
 import { type Camera, cameraFor, litNodes, nearNodes } from "./graph-focus";
 import { graphMemory } from "./graph-memory";
-import { BAND_PAD, FAR_ZOOM, GRAPH_STYLE, graphElements } from "./graph-style";
+import { BAND_PAD, FAR_ZOOM, GRAPH_STYLE, LATE_FONT, graphElements } from "./graph-style";
 import type { Choice, GraphLayout, GraphNode, Point, QuestGraph } from "./types";
 import "./graph-canvas.css";
 
@@ -86,17 +86,21 @@ function placeNames(names: HTMLElement, { bands, width }: GraphLayout, { zoom, p
     const column = Math.max(0, ...elements.map((name) => name.offsetWidth)) + NAME_GAP;
     const left = pan.x - BAND_PAD * zoom;
     const right = pan.x + (width + BAND_PAD) * zoom;
+    let taken = -Infinity; // the lower edge of the last name shown
     bands.forEach((band, i) => {
         const name = elements[i];
         if (!name) return;
         const top = pan.y + (band.top - BAND_PAD) * zoom;
         const height = (band.height + 2 * BAND_PAD) * zoom;
         const inView = right > 0 && left < view.width && top + height > 0 && top < view.height;
-        name.style.visibility = inView ? "visible" : "hidden";
         // In the middle of a band that is lower than its name.
         const y = top + Math.min(EDGE, (height - name.offsetHeight) / 2);
         const lowest = Math.max(EDGE, view.height - name.offsetHeight - EDGE);
-        name.style.transform = `translate(${Math.max(2 * EDGE, left - column)}px, ${clamp(y, EDGE, lowest)}px)`;
+        const spot = clamp(y, EDGE, lowest);
+        const shown = inView && spot >= taken; // in a low view the bands are closer than their names
+        if (shown) taken = spot + name.offsetHeight;
+        name.style.visibility = shown ? "visible" : "hidden";
+        name.style.transform = `translate(${Math.max(2 * EDGE, left - column)}px, ${spot}px)`;
     });
 }
 
@@ -119,13 +123,17 @@ function openGraph(container: HTMLElement, names: HTMLElement, { onChoose, onPoi
         boxSelectionEnabled: false,
     });
     let shown: Picture | null = null;
-    let size = sizeOf(container);
+    let size: Size = { width: 0, height: 0 }; // the last one it had while it was visible
     let placed = false; // the camera has its first place; it waits for the view to have a size
     let whole = false; // everything shows and the player hasn't moved since
-    let goal: View | null = null; // where the running glide ends
+    let goal: Camera | null = null; // where the running glide ends
     let far = false;
 
-    const current = (): View => ({ zoom: cy.zoom(), pan: { ...cy.pan() } });
+    const current = (): Camera => {
+        const zoom = cy.zoom();
+        const { x, y } = cy.pan();
+        return { zoom, center: { x: (size.width / 2 - x) / zoom, y: (size.height / 2 - y) / zoom } };
+    };
     const toView = ({ zoom, center }: Camera): View => ({
         zoom,
         pan: { x: size.width / 2 - center.x * zoom, y: size.height / 2 - center.y * zoom },
@@ -134,11 +142,11 @@ function openGraph(container: HTMLElement, names: HTMLElement, { onChoose, onPoi
         cy.stop(true);
         goal = null;
     };
-    const jump = (to: View) => {
+    const jump = (to: Camera) => {
         halt();
-        cy.viewport(to);
+        cy.viewport(toView(to));
     };
-    const glide = (to: View) => {
+    const glide = (to: Camera) => {
         if (noAnimations()) {
             jump(to);
             return;
@@ -148,12 +156,12 @@ function openGraph(container: HTMLElement, names: HTMLElement, { onChoose, onPoi
         const complete = () => {
             goal = null;
         };
-        cy.animate({ ...to, duration: GLIDE_MS, easing: "ease-in-out", complete });
+        cy.animate({ ...toView(to), duration: GLIDE_MS, easing: "ease-in-out", complete });
     };
 
     // The first look: where the player left it, else the chosen quest, else everything.
     const place = () => {
-        if (placed || !shown || !hasSize(size) || shown.graph.nodes.length === 0) return;
+        if (!shown || shown.graph.nodes.length === 0) return;
         placed = true;
         const { camera } = graphMemory;
         if (camera && camera.choice === shown.choice) {
@@ -162,20 +170,29 @@ function openGraph(container: HTMLElement, names: HTMLElement, { onChoose, onPoi
         }
         const near = aroundChoice(shown, size);
         whole = near === null;
-        jump(toView(near ?? everything(shown.layout, size)));
+        jump(near ?? everything(shown.layout, size));
     };
     const follow = () => {
         onPoint(null);
-        if (shown && placed) placeNames(names, shown.layout, current(), size);
+        if (shown && placed) placeNames(names, shown.layout, { zoom: cy.zoom(), pan: cy.pan() }, size);
     };
-    const measure = () => {
+    // Follows the size of the view, and says whether there is something to see. The middle of the view
+    // stays where it is, so that a chosen quest doesn't leave through the lower edge.
+    const measure = (): boolean => {
         const next = sizeOf(container);
-        if (next.width === size.width && next.height === size.height) return;
+        if (!shown || !hasSize(next)) return false;
+        const changed = next.width !== size.width || next.height !== size.height;
+        const [before, target] = [current(), goal];
         size = next;
-        if (!hasSize(size) || !shown) return;
-        if (!placed) place();
-        else if (whole) jump(toView(everything(shown.layout, size)));
-        follow();
+        if (!placed) {
+            place();
+        } else if (changed && whole) {
+            jump(everything(shown.layout, size));
+        } else if (changed) {
+            jump(before);
+            if (target) glide(target);
+        }
+        return placed;
     };
 
     cy.on("zoom", () => {
@@ -184,26 +201,38 @@ function openGraph(container: HTMLElement, names: HTMLElement, { onChoose, onPoi
         cy.batch(() => void cy.nodes(".quest").toggleClass("far", far));
     });
     cy.on("viewport", follow);
-    cy.on("resize", measure);
+    cy.on("resize", () => void measure());
     // cytoscape sends these only for what the player does with mouse or fingers.
     cy.on("dragpan scrollzoom pinchzoom", () => {
         halt();
         whole = false;
     });
-    cy.on("tapstart", () => {
-        if (!goal) return;
+    // After the first click of a double click the camera moves: the second one lands on whatever came
+    // under the pointer, and would choose that.
+    const isRepeat = (event: EventObject) => ((event.originalEvent as UIEvent | undefined)?.detail ?? 0) > 1;
+    cy.on("tapstart", (event) => {
+        if (!goal || isRepeat(event)) return;
         halt();
         whole = false;
     });
     const boxOf = ({ target }: EventObject): string | null =>
         target !== cy && target.is("node.quest, node.gate") ? target.id() : null;
     cy.on("tap", (event) => {
+        if (isRepeat(event)) return;
         const id = boxOf(event);
         if (id !== null || event.target === cy) onChoose(id);
     });
     // Moves too: after a turn of the wheel the pointer is still on the box, without a new "over".
     cy.on("mouseover mousemove", (event) => onPoint(boxOf(event), event.renderedPosition));
     cy.on("mouseout", () => onPoint(null));
+
+    const redraw = () => {
+        if (cy.destroyed()) return;
+        cy.style().selector("node.quest, node.gate").style({ "font-family": LATE_FONT }).update();
+        follow();
+    };
+    // Without the font the names stay as they are.
+    if (document.fonts?.check("14px bender") === false) document.fonts.load("14px bender").then(redraw, () => {});
 
     return {
         show(picture) {
@@ -219,32 +248,27 @@ function openGraph(container: HTMLElement, names: HTMLElement, { onChoose, onPoi
                 paintQuests(cy, picture);
                 if (rebuilt || before.choice !== picture.choice) light(cy, picture);
             });
-            measure();
-            if (!placed) {
-                place();
-            } else if (before && before.choice !== picture.choice) {
-                const near = aroundChoice(picture, size);
-                if (near) {
-                    whole = false;
-                    // A hidden view goes there when it gets its size back.
-                    if (hasSize(size)) glide(toView(near));
-                    else placed = false;
-                }
+            const wasPlaced = placed;
+            const visible = measure();
+            const near = wasPlaced && before?.choice !== picture.choice ? aroundChoice(picture, size) : null;
+            if (near) {
+                whole = false;
+                // A hidden view goes there when it gets its size back.
+                if (visible) glide(near);
+                else placed = false;
             }
             if (rebuilt) follow();
         },
         zoomBy(factor) {
-            measure();
-            if (!placed || !hasSize(size)) return;
+            if (!measure()) return;
             halt();
             whole = false;
             cy.zoom({ level: cy.zoom() * factor, renderedPosition: { x: size.width / 2, y: size.height / 2 } });
         },
         showAll() {
-            measure();
-            if (!placed || !shown) return;
+            if (!measure() || !shown) return;
             whole = true;
-            if (hasSize(size)) glide(toView(everything(shown.layout, size)));
+            glide(everything(shown.layout, size));
         },
         close() {
             // Everything is remembered as such, so that it fits the size the view has by then.

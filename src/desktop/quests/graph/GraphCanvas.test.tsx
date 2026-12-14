@@ -1,4 +1,4 @@
-import { StrictMode, createRef } from "react";
+import { StrictMode, createRef, useState } from "react";
 import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Core, CytoscapeOptions } from "cytoscape";
@@ -11,14 +11,16 @@ import { cameraFor, nearNodes } from "./graph-focus";
 import { layoutGraph } from "./graph-layout";
 import { forgetGraph, graphMemory } from "./graph-memory";
 import { BAND_PAD, bend } from "./graph-style";
-import type { Choice, GraphNode, QuestGraph } from "./types";
+import type { Choice, GraphNode, Point, QuestGraph } from "./types";
 
-// The real cytoscape without a canvas, kept here so the tests can look at it.
+// The real cytoscape without a canvas, kept here so the tests can look at it. Its own mouse handlers
+// only come with the drawing part, which one test asks for.
 const drawn: Core[] = [];
+let headless = true;
 rs.mock("cytoscape", () => ({
     default: (options: CytoscapeOptions) => {
         const real = (actual as unknown as { default: (options: CytoscapeOptions) => Core }).default;
-        const cy = real({ ...options, headless: true, styleEnabled: true });
+        const cy = real({ ...options, headless, styleEnabled: true });
         drawn.push(cy);
         return cy;
     },
@@ -78,6 +80,7 @@ let calm = true; // "show no animations", so that the camera is there at once
 beforeEach(() => {
     view = { width: 1250, height: 400 };
     calm = true;
+    headless = true;
     rs.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => view.width);
     rs.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => view.height);
     Object.assign(window, { matchMedia: () => ({ matches: calm }) });
@@ -149,6 +152,11 @@ function expectLooksAt(id: string, steps = 2) {
     expect(center().y).toBeCloseTo(wanted.center.y);
 }
 
+function expectMiddle(middle: Point) {
+    expect(center().x).toBeCloseTo(middle.x);
+    expect(center().y).toBeCloseTo(middle.y);
+}
+
 test("draws every quest, gate and link", () => {
     render(canvas({ tracked: new Set(["a", "c"]) }));
     expect(screen.getByRole("img", { name: "Quest graph. The list below has the same quests." })).toBeTruthy();
@@ -168,6 +176,7 @@ test("draws every quest, gate and link", () => {
     expect(cy().getElementById("d>e").style("line-style")).toBe("dashed");
     expect(cy().getElementById("a").style("shape")).toBe("round-rectangle");
     expect(cy().getElementById("gate:v:3").style("shape")).toBe("hexagon");
+    expect(cy().getElementById("a>b").style("edge-distances")).toBe("endpoints");
     expect(screen.getByText("Prapor")).toBeTruthy();
     expectEverything();
 });
@@ -202,6 +211,90 @@ test("a click on a quest and on a gate chooses it, one on an empty spot chooses 
     act(() => void cy().nodes(".band").first().emit("tap"));
     act(() => void cy().edges().first().emit("tap"));
     expect(onChoose).toHaveBeenCalledTimes(3);
+});
+
+// cytoscape with its mouse handlers: a canvas that takes every call and draws nothing, and the sizes
+// that jsdom doesn't know.
+function withMouse() {
+    headless = false;
+    rs.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        () => new DOMRect(0, 0, view.width, view.height),
+    );
+    const computed = window.getComputedStyle.bind(window);
+    rs.spyOn(window, "getComputedStyle").mockImplementation((element) => {
+        const style = computed(element);
+        return Object.assign(Object.create(style) as CSSStyleDeclaration, {
+            getPropertyValue: (name: string) => style.getPropertyValue(name) || "0px",
+        });
+    });
+    const context = new Proxy({} as Record<string, unknown>, {
+        get: (target, key) =>
+            key in target ? target[key as string] : key === "measureText" ? () => ({ width: 50 }) : () => {},
+    });
+    rs.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+}
+// As the mouse does it, through cytoscape's own handlers.
+const mouse = (type: string, { x, y }: Point, detail = 1) =>
+    act(() => {
+        const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, detail };
+        const event = new MouseEvent(type, init);
+        Object.defineProperty(event, "which", { value: 1 });
+        cy().container()!.querySelector("canvas")!.dispatchEvent(event);
+    });
+function WithState() {
+    const [choice, setChoice] = useState<Choice | null>(null);
+    return (
+        <GraphCanvas
+            graph={GRAPH}
+            layout={LAYOUT}
+            states={STATES}
+            tracked={NONE}
+            choice={choice}
+            onChoose={(id) => {
+                onChoose(id);
+                setChoice(id === null ? null : { id });
+            }}
+        />
+    );
+}
+
+test("a drag moves the graph, from a box as from an empty spot", () => {
+    withMouse();
+    render(<WithState />);
+    onChoose.mockClear();
+    for (const start of [cy().getElementById("b").renderedPosition(), { x: 3, y: 3 }]) {
+        const { pan } = camera();
+        const from = { ...start };
+        mouse("mousedown", from);
+        mouse("mousemove", { x: from.x + 20, y: from.y + 10 });
+        mouse("mousemove", { x: from.x + 50, y: from.y + 25 });
+        mouse("mouseup", { x: from.x + 50, y: from.y + 25 });
+        expect(camera().pan.x).toBeCloseTo(pan.x + 50);
+        expect(camera().pan.y).toBeCloseTo(pan.y + 25);
+    }
+    expect(onChoose).not.toHaveBeenCalled();
+});
+
+test("the second click of a double click does nothing", () => {
+    withMouse();
+    for (const still of [true, false]) {
+        calm = still;
+        const { unmount } = render(<WithState />);
+        onChoose.mockClear();
+        const spot = { ...cy().getElementById("a").renderedPosition() };
+        mouse("mousedown", spot);
+        mouse("mouseup", spot);
+        expect(onChoose.mock.calls).toEqual([["a"]]);
+        // By now the camera has moved or is on its way, and something else is under the pointer.
+        if (still) expect(cy().getElementById("a").renderedPosition()).not.toEqual(spot);
+        mouse("mousedown", spot, 2);
+        expect(cy().animated()).toBe(!still);
+        mouse("mouseup", spot, 2);
+        expect(onChoose).toHaveBeenCalledTimes(1);
+        expect(litIds()).toEqual(["a", "b", "c", "d", "e"]);
+        unmount();
+        forgetGraph();
+    }
 });
 
 test("choosing lights the chain and dims the rest", () => {
@@ -278,6 +371,17 @@ test("coming back finds the same camera", () => {
     expect(camera()).toEqual(before);
 });
 
+test("coming back to a view of another size keeps the middle", () => {
+    const choice = { id: "b" };
+    const first = render(canvas({ choice }));
+    userPans();
+    const middle = center();
+    first.unmount();
+    view = { width: 800, height: 200 };
+    render(canvas({ choice }));
+    expectMiddle(middle);
+});
+
 test("coming back while everything showed fits the size of now", () => {
     render(canvas()).unmount();
     view = { width: 700, height: 300 };
@@ -323,9 +427,36 @@ test("a new size fits everything again until the player moves", () => {
     resize(900, 500);
     expectEverything();
     userPans();
-    const before = camera();
+    const [zoom, middle] = [cy().zoom(), center()];
     resize(600, 300);
-    expect(camera()).toEqual(before);
+    expect(cy().zoom()).toBe(zoom);
+    expectMiddle(middle);
+});
+
+test("a chosen quest stays in the middle of a lower view", () => {
+    const { rerender } = render(canvas({ choice: { id: "b" } }));
+    const middle = center();
+    resize(1250, 160);
+    expectMiddle(middle);
+    // A view that was hidden meanwhile is as it was.
+    resize(0, 0);
+    resize(1250, 300);
+    expectMiddle(middle);
+    // A choice made while it is hidden shows when it is back.
+    view = { width: 0, height: 0 };
+    rerender(canvas({ choice: { id: "f" } }));
+    resize(1250, 300);
+    expectLooksAt("f");
+});
+
+test("a new size during a glide doesn't leave it off center", async () => {
+    const { rerender } = render(canvas());
+    calm = false;
+    rerender(canvas({ choice: { id: "f" } }));
+    expect(cy().animated()).toBe(true);
+    resize(1250, 300);
+    await waitFor(() => expect(cy().animated()).toBe(false));
+    expectMiddle(LAYOUT.positions.get("f")!);
 });
 
 test("without a size it waits, and shows everything once it has one", () => {
@@ -403,6 +534,32 @@ test("the names of the traders stay in sight with their band", () => {
     expect(name.style.visibility).toBe("visible");
     act(() => void cy().viewport({ zoom: 1, pan: { x: 0, y: 2000 } }));
     expect(name.style.visibility).toBe("hidden");
+});
+
+test("names that would run into each other are left out", () => {
+    rs.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(16);
+    render(canvas());
+    const shown = () => ["Prapor", "Skier"].filter((name) => screen.getByText(name).style.visibility === "visible");
+    expect(shown()).toEqual(["Prapor", "Skier"]);
+    act(() => void cy().viewport({ zoom: 0.05, pan: { x: 100, y: 100 } }));
+    expect(shown()).toEqual(["Prapor"]);
+    // The next band's name shows when the first band is out of the view.
+    act(() => void cy().viewport({ zoom: 0.05, pan: { x: 100, y: -4 } }));
+    expect(shown()).toEqual(["Skier"]);
+});
+
+test("the names are drawn again when the app's font comes late", async () => {
+    let arrive = () => {};
+    const load = () => new Promise<void>((resolve) => (arrive = resolve));
+    Object.defineProperty(document, "fonts", { configurable: true, value: { check: () => false, load } });
+    render(canvas());
+    const font = () => cy().getElementById("a").style("font-family");
+    const before = font();
+    await act(async () => arrive());
+    // Another value, or cytoscape would take its stored pictures of the names.
+    expect(font()).not.toBe(before);
+    expect(font()).toMatch(/^bender/);
+    Reflect.deleteProperty(document, "fonts");
 });
 
 test("far away the bright colors show", () => {
