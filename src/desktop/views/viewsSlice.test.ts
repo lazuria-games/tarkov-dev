@@ -71,6 +71,7 @@ test("keeps valid fields and any non-empty filter string", () => {
             trackedOnly: true,
             firOnly: true,
         },
+        graph: defaultViews.graph,
         fir: { groupBy: "custom", collapsed: ["a"] },
         map: defaultViews.map,
     });
