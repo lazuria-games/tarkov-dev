@@ -485,7 +485,7 @@ quests it opens. With gates, about 90 of a faction's quests have no line; they s
 
 ## Stage 5: own pins and drawings
 
-Status: option A chosen and this text approved by the player 2026-12-13. Mockups over the real map:
+Status: option A chosen and this text approved by the player 2026-12-13, built 2026-12-14. Mockups over the real map:
 `2026-12-13-own-pins-mockup-edit.png` and `2026-12-13-own-pins-mockup-saved.png`.
 
 ### Goals

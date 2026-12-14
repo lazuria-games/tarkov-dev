@@ -1,6 +1,6 @@
 # Desktop Round 2, Stage 5: Own Pins and Drawings Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** The player makes pins of their own on the map, with name, icon, group, floor, color and a line, area or circle, and edits them in the left panel.
 
@@ -124,7 +124,7 @@ export const distance: (a: Spot, b: Spot) => number;
 
 Signs, in this order: `mapMarker` Marker, `flag` Flag, `star` Star, `alert` Warning, `help` Question, `eye` Lookout, `crosshairs` Target, `skull` Skull, `run` Route, `accountGroup` Squad, `treasureChest` Stash, `home` Safe place (paths from `@mdi/js`). Map icons: every PNG of `public/maps/interactive/` but the two `player-position` ones, id = file name without `.png`.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```ts
 test("every icon of the map can be chosen, once"); // reads the folder: PNG names minus player-position* equal the image ids
@@ -136,10 +136,10 @@ test("a line starts at the pin, a circle keeps its distance on all 64 points");
 test("a map's variants in maps.json all have a base map"); // baseMapKey(alt) === key for every altMaps entry
 ```
 
-- [ ] **Step 2:** Run them, see them fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run `pnpm exec rstest run src/desktop/pins --pool.maxWorkers=1`, expected PASS.
-- [ ] **Step 5: Commit** `feat(desktop): types, icons and geometry of own pins`.
+- [x] **Step 2:** Run them, see them fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run `pnpm exec rstest run src/desktop/pins --pool.maxWorkers=1`, expected PASS.
+- [x] **Step 5: Commit** `feat(desktop): types, icons and geometry of own pins`.
 
 ### Task 2: Saving own pins, and photos that belong to them
 
@@ -164,7 +164,7 @@ export const pinRestored; export const removedPinForgotten;
 // lostPhotos(photos, data: { quests; maps; ownPinIds: Set<string> })
 ```
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```ts
 test("a pin is read back as it was saved"); // one of each shape
@@ -181,10 +181,10 @@ test("a photo of an own pin is lost only while the pin doesn't exist"); // also 
 test("the replace question counts own pins"); // "2 own pins", "1 own pin"
 ```
 
-- [ ] **Step 2:** See them fail.
-- [ ] **Step 3:** Implement. `ProgressSaver` also waits for `pins.loaded` and saves `pins.data` (not the slice). `exportCurrent`, `currentProgress` and `replaceProgress` in `DesktopApp` carry pins. `LostPhotos` titles them "Customs · <name>" as it does pins.
-- [ ] **Step 4:** Run the changed test files, expected PASS.
-- [ ] **Step 5: Commit** `feat(desktop): own pins in the progress file`.
+- [x] **Step 2:** See them fail.
+- [x] **Step 3:** Implement. `ProgressSaver` also waits for `pins.loaded` and saves `pins.data` (not the slice). `exportCurrent`, `currentProgress` and `replaceProgress` in `DesktopApp` carry pins. `LostPhotos` titles them "Customs · <name>" as it does pins.
+- [x] **Step 4:** Run the changed test files, expected PASS.
+- [x] **Step 5: Commit** `feat(desktop): own pins in the progress file`.
 
 ### Task 3: Changing a draft
 
@@ -213,7 +213,7 @@ export function canSave(draft: Draft): boolean; // not while a drawing has too f
 export function pinToSave(draft: Draft): OwnPin; // name trimmed, "Pin" without one; a drawing with enough points is finished
 ```
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```ts
 test("a new pin has the default look and no shape");
@@ -232,10 +232,10 @@ test("saving trims the name, and an empty one becomes Pin");
 test("saving in the middle of a drawing with enough points keeps it");
 ```
 
-- [ ] **Step 2:** See them fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run `draft.test.ts`, expected PASS.
-- [ ] **Step 5: Commit** `feat(desktop): editing an own pin, step by step`.
+- [x] **Step 2:** See them fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run `draft.test.ts`, expected PASS.
+- [x] **Step 5: Commit** `feat(desktop): editing an own pin, step by step`.
 
 ### Task 4: Saved pins on the map
 
@@ -259,7 +259,7 @@ Popup: name in bold, "Hazards · 2nd Floor" (only the group on a map without flo
 
 On another floor than `shownFloor`, marker and shape get the class `desktop-off-floor` (marker 0.2, path stroke 0.2 and fill 0.02, as the page's); a click on one shows its floor first. `goTo` zooms in to at least the middle between min and max zoom, and never out. Only pins whose object changed are drawn again.
 
-- [ ] **Step 1: Failing tests** (real layer control, two level layers)
+- [x] **Step 1: Failing tests** (real layer control, two level layers)
 
 ```ts
 test("each group with pins gets one row My pins, pins without a group go to Customized");
@@ -280,10 +280,10 @@ test("stop leaves no layer, row, observer or listener");
 test("an own pin gets its photos, also when added to a layer that is already there");
 ```
 
-- [ ] **Step 2:** See them fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run the changed test files, expected PASS.
-- [ ] **Step 5: Commit** `feat(desktop): own pins on the map and in its layers`.
+- [x] **Step 2:** See them fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run the changed test files, expected PASS.
+- [x] **Step 5: Commit** `feat(desktop): own pins on the map and in its layers`.
 
 ### Task 5: Editing on the map
 
@@ -305,7 +305,7 @@ export function askForSpot(map: L.Map, options: { onSpot: (spot: Spot) => void; 
 
 **`askForSpot`:** the same class; the next click is the spot; Esc gives up. Both put everything back on stop, double-click zoom only if it was on.
 
-- [ ] **Step 1: Failing tests** (mouse events on the map's elements, as `focus-pins.test.ts` does)
+- [x] **Step 1: Failing tests** (mouse events on the map's elements, as `focus-pins.test.ts` does)
 
 ```ts
 test("clicks add points and report each");
@@ -324,10 +324,10 @@ test("asking for a spot gives the first click, Esc gives up, and both put the ma
 test("stop in the middle of a drag leaves no listener and the map movable");
 ```
 
-- [ ] **Step 2:** See them fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run `pin-editor.test.ts`, expected PASS.
-- [ ] **Step 5: Commit** `feat(desktop): drawing and dragging own pins`.
+- [x] **Step 2:** See them fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run `pin-editor.test.ts`, expected PASS.
+- [x] **Step 5: Commit** `feat(desktop): drawing and dragging own pins`.
 
 ### Task 6: The form, the list and the message
 
@@ -355,7 +355,7 @@ Hints: line "Click the map for each point. Double-click to finish.", area "Click
 
 **`MyPins`:** "+ New pin" or, while asking, "Click the map where the pin goes." and "Cancel"; then the pins A→Z (then by id), each with icon, name (goes there) and ✎ "Edit <name>". Without pins: "No pins of your own on this map." `canMake` false (no map yet) turns "+ New pin" off.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```ts
 test("each field changes its part of the draft");
@@ -370,10 +370,10 @@ test("while asking for a place the list says so and can give up");
 test("Pin deleted offers Undo for 6 seconds, another one starts the time again");
 ```
 
-- [ ] **Step 2:** See them fail.
-- [ ] **Step 3:** Implement with the panel's own classes (`desktop-panel-note`, `desktop-panel-all`, `desktop-panel-icon`).
-- [ ] **Step 4:** Run the new test files, expected PASS.
-- [ ] **Step 5: Commit** `feat(desktop): form and list of own pins`.
+- [x] **Step 2:** See them fail.
+- [x] **Step 3:** Implement with the panel's own classes (`desktop-panel-note`, `desktop-panel-all`, `desktop-panel-icon`).
+- [x] **Step 4:** Run the new test files, expected PASS.
+- [x] **Step 5: Commit** `feat(desktop): form and list of own pins`.
 
 ### Task 7: Joining it in the Map tab
 
@@ -398,7 +398,7 @@ export function useOwnPins(drawn: { map: L.Map; mapKey: string } | null, mapKey:
 - The map is told its new size when the panel opens for the form and closes again.
 - `MapTab.test.tsx`'s fake page gets the real layer control.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```ts
 test("a pin is made with a click, named and saved, and shows in list and map");
@@ -414,14 +414,16 @@ test("replacing the progress in the middle of an edit closes the form");
 test("leaving the tab in the middle of a drawing frees the map without an error");
 ```
 
-- [ ] **Step 2:** See them fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run both files, then every check, expected PASS with no failure.
-- [ ] **Step 5: Commit** `feat(desktop): own pins in the Map tab`.
+- [x] **Step 2:** See them fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Run both files, then every check, expected PASS with no failure.
+- [x] **Step 5: Commit** `feat(desktop): own pins in the Map tab`.
 
 ### Task 8: In the running app, and finishing (controller)
 
-- [ ] **Step 1:** Build the probe app and make each kind of pin with the real mouse: line, area, circle, every field, floors, photos on a pin, Undo, row off and on, export and import, restart.
-- [ ] **Step 2:** Check: a raid starting in the middle of an edit, 800×600, Icebreaker, Factory and Night Factory, full screen, 300 pins with shapes (drag and zoom as smooth as without), a progress file of version 5.
-- [ ] **Step 3:** Every check passes; whole-stage review; one fix wave; scoped re-review.
-- [ ] **Step 4:** Mark the stage built in the spec and the steps here. Commit, push. Ask the player about the installer.
+- [x] **Step 1:** Build the probe app and make each kind of pin with the real mouse: line, area, circle, every field, floors, photos on a pin, Undo, row off and on, export and import, restart.
+- [x] **Step 2:** Check: a raid starting in the middle of an edit, 800×600, Icebreaker, Factory and Night Factory, full screen, 300 pins with shapes (drag and zoom as smooth as without), a progress file of version 5.
+- [x] **Step 3:** Every check passes; whole-stage review; one fix wave; scoped re-review.
+- [x] **Step 4:** Mark the stage built in the spec and the steps here. Commit, push. Ask the player about the installer.
+
+**Not tried in the running app:** export and import through the file dialog, and a live raid in the middle of an edit (changing the map by hand was tried instead). Both are covered by automatic tests only.
