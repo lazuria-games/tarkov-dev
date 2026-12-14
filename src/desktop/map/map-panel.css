@@ -191,6 +191,16 @@ button.desktop-panel-icon {
     overflow: visible;
 }
 
+/* The player's pins without a group come last. */
+.desktop-panel-layers .leaflet-control-layers-overlays {
+    display: flex;
+    flex-direction: column;
+}
+
+.desktop-panel-layers .leaflet-control-layers-group[data-key="Customized"] {
+    order: 1;
+}
+
 /* Leaflet pulls it out to the edges of the frame that is gone. */
 .desktop-panel-layers .leaflet-control-layers-separator {
     margin: 5px 0;

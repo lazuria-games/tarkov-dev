@@ -3,7 +3,7 @@ import L from "leaflet";
 
 import type { Photo, PhotoPlace } from "../notebook/types";
 import { photoSource } from "../photos/photo-source";
-import { type PinPlace, pinPlace } from "./pin-place";
+import { ownPin, type PinPlace, pinPlace } from "./pin-place";
 import { popupObjective } from "./pin-popup";
 import "./pin-photos.css";
 
@@ -206,7 +206,8 @@ export function watchPins(
             const watched = pins.get(layer);
             if (watched) {
                 setRing(layer, watched); // its element is a new one
-            } else if (isQuestPin(layer)) {
+            } else if (isQuestPin(layer) || ownPin(layer)) {
+                // These are also added on their own, without a group that has the key.
                 prepare(layer, undefined);
             }
         } else {

@@ -128,7 +128,12 @@ declare module "leaflet" {
             removeLayer(layer: Layer): this;
             removeGroupFromMap(groupKey: string): this;
             removeLayerFromMap(layerKey: string): this;
-            _layers: { layer: Layer; name: string; key?: string; group: { name: string; key?: string } }[];
+            _layers: {
+                layer: Layer;
+                name: string;
+                key?: string;
+                group: { name: string; key?: string; collapsed?: boolean };
+            }[];
             _overlaysList: HTMLElement;
         }
 

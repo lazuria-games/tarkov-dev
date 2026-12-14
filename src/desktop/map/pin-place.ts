@@ -49,8 +49,15 @@ function popupText(marker: L.Marker): string {
     return text.length > NAME_LENGTH ? `${text.slice(0, NAME_LENGTH).trimEnd()}…` : text;
 }
 
+// Set on the pins the player made, which have no height and so no `position`.
+export const ownPin = (marker: L.Marker) => marker.options.ownPin as { id: string; map: string } | undefined;
+
 // Which place of the notebook a marker of the map is; null for what isn't a pin.
 export function pinPlace(marker: L.Marker, layerKey: string | undefined, mapKey: string): PinPlace | null {
+    const own = ownPin(marker);
+    if (own) {
+        return { place: { kind: "ownPin", pinId: own.id, map: own.map }, name: String(marker.options.title) };
+    }
     const spot = marker.options.position as Position | undefined;
     if (!spot) {
         return null;

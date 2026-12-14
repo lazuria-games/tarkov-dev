@@ -20,3 +20,45 @@
     height: 20px !important;
     object-fit: contain;
 }
+
+/* The ring of a pin with photos goes around the round pin, not around its square element. Three classes:
+   pin-photos.css has two. */
+.leaflet-marker-icon.desktop-has-photos.desktop-own-pin-marker {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.desktop-has-photos .desktop-own-pin {
+    box-shadow:
+        0 0 0 3px #6ec6ff,
+        0 0 8px 4px rgb(0 0 0 / 0.8);
+}
+
+/* On another floor than the one shown, like the page's. */
+.leaflet-marker-icon.desktop-off-floor {
+    z-index: -9999 !important;
+    opacity: 0.2;
+}
+
+path.desktop-off-floor {
+    stroke-opacity: 0.2;
+    fill-opacity: 0.02;
+}
+
+/* In a pin's popup. The site gives every button a gold background and a height of 40px. */
+.desktop-own-pin-where {
+    margin: 4px 0 8px;
+    color: #b8b8b8;
+}
+
+.desktop-own-pin-edit {
+    height: auto;
+    padding: 2px 8px;
+    font-size: 12px;
+    color: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #555;
+    border-radius: 10px;
+}

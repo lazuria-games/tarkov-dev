@@ -104,3 +104,13 @@ test("a pin without a title is named by its popup", () => {
     expect(nameOf(pin().bindPopup(element(" ")))).toBe("switch");
     expect(nameOf(pin())).toBe("switch");
 });
+
+test("an own pin is known by its id, and needs no position of the game", () => {
+    const own = L.marker([1, 2], { title: "Sniper <here>", ownPin: { id: "a", map: "customs" } });
+    const expected = { place: { kind: "ownPin", pinId: "a", map: "customs" }, name: "Sniper <here>" };
+    expect(pinPlace(own, "own_Hazards", "customs")).toEqual(expected);
+    expect(pinPlace(own, undefined, "customs")).toEqual(expected);
+    // Loose loot is known by its categories, which own pins have for the page's sake.
+    const loot = L.marker([1, 2], { title: "Ammo", ownPin: { id: "b", map: "woods" }, categories: [] });
+    expect(pinPlace(loot, "own_Loose Loot", "woods")).toMatchObject({ place: { kind: "ownPin", pinId: "b" } });
+});

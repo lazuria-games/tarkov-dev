@@ -544,3 +544,21 @@ test("a popup of the page's that replaced it stays", () => {
     stop();
     expect(marker.getPopup()).toBe(own);
 });
+
+test("an own pin gets its photos, also when added to a layer that is already there", () => {
+    const own = (id: string) =>
+        L.marker([0, 0], { title: `Own ${id}`, ownPin: { id, map: "customs" } }).bindPopup(contentOf(`Own ${id}`));
+    const photoOf = (pinId: string) => photo({ kind: "ownPin", pinId, map: "customs" });
+    const [one, two, three] = ["1", "2", "3"].map(own);
+    photos = [photoOf("1"), photoOf("2")];
+    start();
+    const group = layer("own_Hazards", [one]).addTo(map);
+    group.addLayer(two);
+    group.addLayer(three);
+    expect([one, two, three].map(ringed)).toEqual([true, true, false]);
+    expect(prepared).toBe(3);
+
+    two.openPopup();
+    expect(last()?.pin).toEqual({ place: { kind: "ownPin", pinId: "2", map: "customs" }, name: "Own 2" });
+    expect(popupContent()?.contains(last()!.host)).toBe(true);
+});
