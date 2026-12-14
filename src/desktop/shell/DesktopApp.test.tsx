@@ -947,6 +947,19 @@ test("Undo is still there on another tab", async () => {
     expect(desktopStore.getState().notebook.data.photos).toEqual(stored.photos);
 });
 
+test("a deleted pin can be brought back from another tab", async () => {
+    await renderApp("/quests");
+    await screen.findByText("Quests page");
+    act(() => {
+        desktopStore.dispatch(pinDeleted("own-1"));
+    });
+    expect(screen.getByText("Pin deleted")).toBeTruthy();
+    click("FIR items");
+    await screen.findByText("FIR page");
+    click("Undo");
+    expect(desktopStore.getState().pins.data.map(({ id }) => id)).toContain("own-1");
+});
+
 test("photos without a place are listed in the settings", async () => {
     const quest = { id: "other", factionName: "Any", taskRequirements: [], failConditions: [], objectives: [] };
     const store = createDesktopStore();

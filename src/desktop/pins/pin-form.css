@@ -1,0 +1,269 @@
+/* The fields of a pin and the list of the player's pins, in the map's panel: 264px wide beside its
+   scrollbar. The site styles buttons, selects and text inputs; two classes win over it and over
+   map-panel.css whatever loads first. */
+.desktop-pin-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: stretch;
+    padding: 0 2px;
+}
+
+.desktop-pin-form .desktop-pin-title {
+    padding: 4px 0;
+    margin: 0;
+    font-size: 15px;
+    font-weight: bold;
+    color: #9a8866;
+    border-bottom: 1px solid #555;
+}
+
+.desktop-pin-row > .desktop-panel-note {
+    display: block;
+    margin-bottom: 4px;
+}
+
+.desktop-pin-form .desktop-pin-field {
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    margin: 0;
+    font-size: 14px;
+    color: #fff;
+    background-color: var(--color-black-light);
+    border: 1px solid #555;
+}
+
+.desktop-pin-form .desktop-pin-field:focus {
+    border: 1px solid var(--color-gold-one);
+    outline: none;
+}
+
+.desktop-pin-form .desktop-pin-button {
+    align-self: flex-start;
+    height: 26px;
+    padding: 0 10px;
+    font-size: 13px;
+}
+
+.desktop-pin-icon-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.desktop-pin-form .desktop-pin-icon-row .desktop-pin-button {
+    align-self: center;
+}
+
+.desktop-pin-icons {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+}
+
+/* Between the icons' titles; the form's own rows have its gap. */
+.desktop-pin-icon-field .desktop-pin-row + .desktop-pin-row {
+    margin-top: 8px;
+}
+
+.desktop-pin-icons .desktop-pin-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    cursor: pointer;
+    background: var(--color-black-light);
+    border: 1px solid #444;
+}
+
+.desktop-pin-icons .desktop-pin-icon:hover {
+    border-color: #999;
+}
+
+.desktop-pin-icons .desktop-pin-icon[aria-pressed="true"] {
+    background: #4a4233;
+    border-color: var(--color-gold-one);
+}
+
+.desktop-pin-icons .desktop-pin-glyph {
+    width: 22px;
+    height: 22px;
+}
+
+.desktop-pin-glyph {
+    display: block;
+    flex: none;
+    object-fit: contain;
+}
+
+/* Nine in a row. */
+.desktop-pin-colors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 3px 0; /* room for the mark */
+}
+
+.desktop-pin-colors .desktop-pin-color {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    overflow: hidden;
+    cursor: pointer;
+    border: 0;
+    border-radius: 4px;
+}
+
+/* A gap before the white line, so that it also shows around white. */
+.desktop-pin-colors .desktop-pin-color[aria-pressed="true"] {
+    box-shadow:
+        0 0 0 1px var(--color-gunmetal-dark),
+        0 0 0 3px #fff;
+}
+
+/* All colors, until the pin has one that isn't among the ready ones: then that one. */
+.desktop-pin-colors .desktop-pin-color-other {
+    appearance: none;
+    background: linear-gradient(135deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.desktop-pin-color-other::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+.desktop-pin-color-other::-webkit-color-swatch {
+    border: 0;
+}
+
+.desktop-pin-color-other[aria-pressed="false"]::-webkit-color-swatch {
+    opacity: 0;
+}
+
+.desktop-pin-shapes {
+    display: flex;
+    border: 1px solid #555;
+}
+
+.desktop-pin-shapes .desktop-pin-shape {
+    flex: 1;
+    height: 26px;
+    font-size: 13px;
+    color: inherit;
+    cursor: pointer;
+    background: none;
+}
+
+.desktop-pin-shapes .desktop-pin-shape + .desktop-pin-shape {
+    border-left: 1px solid #555;
+}
+
+.desktop-pin-shapes .desktop-pin-shape[aria-pressed="true"] {
+    font-weight: bold;
+    color: var(--color-black);
+    background-color: var(--color-gold-two);
+}
+
+/* Two classes: the labels of the other rows are blocks. */
+.desktop-pin-row > .desktop-pin-range-label {
+    display: flex;
+    justify-content: space-between;
+}
+
+.desktop-pin-form .desktop-pin-range {
+    display: block;
+    width: 100%;
+    height: 16px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--color-gold-two);
+}
+
+.desktop-pin-fill {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    align-self: flex-start;
+    cursor: pointer;
+}
+
+.desktop-pin-fill input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--color-gold-two);
+}
+
+.desktop-pin-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.desktop-pin-actions .desktop-pin-save {
+    flex: 1;
+    height: 26px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.desktop-pin-actions .desktop-pin-save:disabled {
+    cursor: default;
+    opacity: 0.4;
+}
+
+.desktop-pin-actions .desktop-pin-delete {
+    color: #ff8a80;
+}
+
+.desktop-my-pins > .desktop-panel-note,
+.desktop-my-pins > .desktop-panel-all {
+    margin-block: 4px;
+}
+
+/* Cancel isn't where "+ New pin" was, so a double click there doesn't press it. */
+.desktop-my-pins-asking {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    color: #e5e200;
+}
+
+.desktop-my-pins-asking .desktop-panel-all {
+    flex: none;
+    color: var(--color-gold-one);
+}
+
+.desktop-my-pin {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid #333;
+}
+
+.desktop-my-pin .desktop-my-pin-name {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    height: auto;
+    min-height: 30px;
+    padding: 4px 0 4px 2px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    background: none;
+}
+
+.desktop-my-pin .desktop-pin-glyph {
+    width: 18px;
+    height: 18px;
+}
+
+/* Above "Photo removed" when both are there. */
+.desktop-photo-message ~ .desktop-pin-message {
+    bottom: 84px;
+}

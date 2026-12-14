@@ -33,6 +33,7 @@ import { viewsLoaded } from "../views/viewsSlice";
 import { notebookLoaded, photosAllowed } from "../notebook/notebookSlice";
 import { byAddedAt } from "../notebook/places";
 import PhotoMessages from "../photos/PhotoMessages";
+import PinMessages from "../pins/PinMessages";
 import { pinsLoaded } from "../pins/pinsSlice";
 import { ScreenshotFollower } from "../position/screenshot-follower";
 import type { ScreenshotFile } from "../position/types";
@@ -429,6 +430,7 @@ export default function DesktopApp() {
             </ErrorBoundary>
             {/* Out here, so that Undo stays when the tab changes. */}
             <PhotoMessages />
+            <PinMessages />
             {settingsOpen && (
                 <SettingsDialog
                     open
