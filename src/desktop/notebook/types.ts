@@ -20,7 +20,8 @@ export type PhotoPlace =
     | { kind: "quest"; questId: string }
     | { kind: "objective"; objectiveId: string }
     | { kind: "objectivePin"; objectiveId: string; map: string; position: Position }
-    | { kind: "pin"; pin: PinKind; map: string; position: Position };
+    | { kind: "pin"; pin: PinKind; map: string; position: Position }
+    | { kind: "ownPin"; pinId: string; map: string }; // the map is for its title once the pin is gone
 
 export type Photo = {
     id: string; // also its file's name

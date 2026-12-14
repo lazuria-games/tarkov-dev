@@ -11,6 +11,8 @@ import { emptyFirData } from "../fir/types";
 import type { QuestEvent } from "../game-files/types";
 import { notebookLoaded, noteSet, photoAdded, photoRemoved, photoRestored } from "../notebook/notebookSlice";
 import { emptyNotebook, type Photo } from "../notebook/types";
+import { draftSet, pinDeleted, pinRestored, pinSaved, pinsLoaded } from "../pins/pinsSlice";
+import { defaultLook, type OwnPin } from "../pins/types";
 import { logEventsReceived, trackerLoaded } from "../tracker/trackerSlice";
 import { emptyTrackerData } from "../tracker/types";
 import { defaultViews } from "../views/types";
@@ -99,7 +101,16 @@ const onlinePhoto: Photo = {
     addedAt: 1765447201000,
 };
 
-// A version 5 file with something in every part, including the new ones.
+const ownPin = (id: string, name: string): OwnPin => ({
+    id,
+    map: "customs",
+    name,
+    floor: null,
+    spot: { x: 12.5, z: -80 },
+    ...defaultLook,
+});
+
+// A version 6 file with something in every part, including the new ones.
 const stored: PersistedFile = {
     settings: { logsDir: "D:\\Logs", screenshotsDir: "E:\\Shots" },
     tracker: {
@@ -117,6 +128,7 @@ const stored: PersistedFile = {
     },
     notes: { q1: "Bring the **key**" },
     photos: [photo, onlinePhoto],
+    pins: [ownPin("own-1", "Sniper rock"), ownPin("own-2", "Stash")],
 };
 const replacement: PersistedFile = {
     ...stored,
@@ -129,6 +141,7 @@ const replacement: PersistedFile = {
     },
     notes: { q2: "Another computer's" },
     photos: [],
+    pins: [ownPin("own-9", "Elsewhere")],
 };
 
 let saved: string[];
@@ -140,6 +153,7 @@ beforeEach(() => {
     desktopStore.dispatch(firLoaded(emptyFirData));
     desktopStore.dispatch(viewsLoaded(defaultViews));
     desktopStore.dispatch(notebookLoaded(emptyNotebook));
+    desktopStore.dispatch(pinsLoaded([]));
     saved = [];
     exported = [];
     tauri.invoke = async (command, args) => {
@@ -205,7 +219,7 @@ async function pickJson(file: PersistedFile) {
 
 const lastSaved = () => JSON.parse(saved[saved.length - 1]);
 
-test("the saved views, tracked quests, groups, categories, notes and photos are loaded into the store", async () => {
+test("the saved views, tracked quests, groups, categories, notes, photos and pins are loaded into the store", async () => {
     await renderApp();
     await waitFor(() => expect(desktopStore.getState().views.data).toEqual(stored.views));
     const state = desktopStore.getState();
@@ -213,6 +227,7 @@ test("the saved views, tracked quests, groups, categories, notes and photos are 
     expect(state.tracker.data.groups).toEqual(stored.tracker.groups);
     expect(state.fir.data.categories).toEqual(stored.fir.categories);
     expect(state.notebook.data).toEqual({ notes: stored.notes, photos: stored.photos });
+    expect(state.pins).toEqual({ data: stored.pins, loaded: true, drafts: {}, removed: null });
 });
 
 test("a change of view is saved with everything else", async () => {
@@ -225,7 +240,8 @@ test("a change of view is saved with everything else", async () => {
     });
     await waitFor(() => expect(saved.length).toBeGreaterThan(before), { timeout: 3000 });
     const file = lastSaved();
-    expect(file.version).toBe(5);
+    expect(file.version).toBe(6);
+    expect(file.pins).toEqual(stored.pins);
     expect(file.views.quests).toMatchObject({ groupBy: "trader", trader: "t9", map: "customs" });
     expect(file.tracker.tracked).toEqual(["q1"]);
     expect(file.fir.categories).toEqual(stored.fir.categories);
@@ -251,28 +267,38 @@ test("nothing is saved before the progress file was read", async () => {
     await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 3000 });
 });
 
-test("the export carries the views", async () => {
+test("the export carries the views and own pins", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: /Settings/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Export progress" }));
     await waitFor(() => expect(exported.length).toBe(1));
     const file = JSON.parse(exported[0]);
     expect(file.views).toEqual(stored.views);
+    expect(file.pins).toEqual(stored.pins);
     expect(file.tracker.tracked).toEqual(["q1"]);
     expect(file.fir.categories).toEqual(stored.fir.categories);
 });
 
-test("replacing progress replaces the views, notes and photos too", async () => {
+test("replacing progress replaces the views, notes, photos and own pins too", async () => {
     await renderApp();
+    const draft = { pin: stored.pins[0], isNew: false, kept: { line: [], area: [], radius: null }, drawing: null };
+    act(() => void desktopStore.dispatch(draftSet({ map: "customs", draft })));
     await pickJson(replacement);
     fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
     await screen.findByText(/^Replaced\./);
     expect(desktopStore.getState().views.data).toEqual(replacement.views);
     expect(desktopStore.getState().notebook.data).toEqual({ notes: replacement.notes, photos: [] });
     // The backup of what was replaced still has the old ones.
-    expect(JSON.parse(exported[0])).toMatchObject({ views: stored.views, notes: stored.notes, photos: stored.photos });
+    expect(JSON.parse(exported[0])).toMatchObject({
+        views: stored.views,
+        notes: stored.notes,
+        photos: stored.photos,
+        pins: stored.pins,
+    });
+    // A draft of a pin that is gone could be saved again.
+    expect(desktopStore.getState().pins).toMatchObject({ data: replacement.pins, drafts: {} });
     await waitFor(() => expect(lastSaved().views).toEqual(replacement.views), { timeout: 3000 });
-    expect(lastSaved()).toMatchObject({ notes: replacement.notes, photos: [] });
+    expect(lastSaved()).toMatchObject({ notes: replacement.notes, photos: [], pins: replacement.pins });
 });
 
 const BAK = "The previous copy may be in progress.json.bak in the app's data folder.";
@@ -284,7 +310,7 @@ const unreadable: [string, string | Error, string][] = [
     ["blank text", "  \n", damaged("Not a JSON file.")],
     ["invalid JSON", "garbage", damaged("Not a JSON file.")],
     ["a value that is not an object", "[]", damaged("Not a progress file from this app.")],
-    ["a newer version", serializePersisted(stored).replace('"version": 5', '"version": 6'), NEWER],
+    ["a newer version", serializePersisted(stored).replace('"version": 6', '"version": 7'), NEWER],
     [
         "a failed read",
         new Error("access denied"),
@@ -693,7 +719,7 @@ test("the version 4 file is kept before the first save, effects running twice in
     tauri.invoke = (command, args) => {
         commands.push(command);
         return command === "load_state"
-            ? Promise.resolve(serializePersisted(stored).replace('"version": 5', '"version": 4'))
+            ? Promise.resolve(serializePersisted(stored).replace('"version": 6', '"version": 4'))
             : original(command, args);
     };
     const store = createDesktopStore();
@@ -794,12 +820,13 @@ test("photos that can't come in leave the progress as it was", async () => {
             "The photos could not be brought in, nothing was replaced: A photo in the file is damaged.",
         ),
     ).toBeTruthy();
-    const { tracker, fir, views, notebook } = store.getState();
-    expect({ tracker, fir, views, notebook }).toEqual({
+    const { tracker, fir, views, notebook, pins } = store.getState();
+    expect({ tracker, fir, views, notebook, pins }).toEqual({
         tracker: before.tracker,
         fir: before.fir,
         views: before.views,
         notebook: before.notebook,
+        pins: before.pins,
     });
 });
 
@@ -849,6 +876,24 @@ test("a photo that arrives while Replace runs and is in the file is there once",
         before: () => store.dispatch(photoRemoved(photo.id)),
     });
     expect(store.getState().notebook.data.photos).toEqual([photo, newPhoto]);
+});
+
+test("a pin brought back by Undo while Replace runs goes into the new progress", async () => {
+    const store = createDesktopStore();
+    await replaceWhile(store, () => store.dispatch(pinRestored()), {
+        before: () => store.dispatch(pinDeleted("own-1")),
+    });
+    expect(JSON.parse(exported[0]).pins).toEqual([stored.pins[1]]);
+    expect(store.getState().pins.data).toEqual([...replacement.pins, stored.pins[0]]);
+    await waitFor(() => expect(lastSaved()).toMatchObject({ pins: [...replacement.pins, stored.pins[0]] }), {
+        timeout: 3000,
+    });
+});
+
+test("a pin that arrives while Replace runs and is in the file is there once, as in the file", async () => {
+    const store = createDesktopStore();
+    await replaceWhile(store, () => store.dispatch(pinSaved({ ...replacement.pins[0], name: "Other" })));
+    expect(store.getState().pins.data).toEqual(replacement.pins);
 });
 
 test("a log event that arrives while Replace runs is kept", async () => {

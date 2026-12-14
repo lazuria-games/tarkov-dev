@@ -26,8 +26,10 @@ export default function ProgressSaver({ canSave, settings, onSaved, onFailed }: 
     const fir = useSelector((root: DesktopRootState) => root.fir.data);
     const views = useSelector((root: DesktopRootState) => root.views.data);
     const notebook = useSelector((root: DesktopRootState) => root.notebook.data);
+    const pins = useSelector((root: DesktopRootState) => root.pins.data);
     const loaded = useSelector(
-        (root: DesktopRootState) => root.tracker.loaded && root.fir.loaded && root.views.loaded && root.notebook.loaded,
+        ({ tracker, fir, views, notebook, pins }: DesktopRootState) =>
+            tracker.loaded && fir.loaded && views.loaded && notebook.loaded && pins.loaded,
     );
     // The app's callbacks are new on every render; that must not put the save off again.
     const callbacksRef = useRef({ onSaved, onFailed });
@@ -49,7 +51,8 @@ export default function ProgressSaver({ canSave, settings, onSaved, onFailed }: 
             clearTimeout(timer);
             firstChangeRef.current = null;
             writeRef.current = null;
-            return savePersisted({ settings, tracker, fir, views, notes: notebook.notes, photos: notebook.photos })
+            const { notes, photos } = notebook;
+            return savePersisted({ settings, tracker, fir, views, notes, photos, pins })
                 .then(() => callbacksRef.current.onSaved())
                 .catch((error) => {
                     writeRef.current ??= write; // closing the app tries once more
@@ -59,7 +62,7 @@ export default function ProgressSaver({ canSave, settings, onSaved, onFailed }: 
         const timer = setTimeout(write, delay);
         writeRef.current = write;
         return () => clearTimeout(timer);
-    }, [canSave, loaded, settings, tracker, fir, views, notebook]);
+    }, [canSave, loaded, settings, tracker, fir, views, notebook, pins]);
 
     useEffect(() => {
         const listening = onClosing(async () => {

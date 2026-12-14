@@ -29,6 +29,8 @@ function groupKey(place: PhotoPlace): string {
             return `objectivePin:${place.objectiveId}:${baseMapKey(place.map)}`;
         case "pin":
             return `pin:${place.pin}:${baseMapKey(place.map)}`;
+        case "ownPin":
+            return `ownPin:${place.pinId}`;
     }
 }
 

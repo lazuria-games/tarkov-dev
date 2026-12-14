@@ -2,6 +2,7 @@ import { beforeEach, expect, rs, test } from "@rstest/core";
 
 import { emptyFirData } from "../fir/types";
 import type { Photo } from "../notebook/types";
+import { defaultLook, type OwnPin } from "../pins/types";
 import { DEFAULT_LOGS_DIR, type PersistedFile, serializePersisted } from "../persistence";
 import { emptyTrackerData } from "../tracker/types";
 import { defaultViews } from "../views/types";
@@ -19,6 +20,15 @@ const photo = (n: number, more: Partial<Photo> = {}): Photo => ({
     addedAt: 1765447200000 + n,
     ...more,
 });
+const pin: OwnPin = {
+    id: "own-1",
+    map: "customs",
+    name: "Sniper rock",
+    floor: null,
+    spot: { x: 12.5, z: -80 },
+    ...defaultLook,
+    shape: { kind: "circle", radius: 15 },
+};
 const progress: PersistedFile = {
     settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
     tracker: { ...emptyTrackerData, faction: "BEAR" },
@@ -26,6 +36,7 @@ const progress: PersistedFile = {
     views: defaultViews,
     notes: { "5936d90786f7742b1420ba5b": "Bring the **key**" },
     photos: [photo(1), photo(2), photo(3, { address: "https://example.com/a.png", onlineOnly: true })],
+    pins: [pin],
 };
 
 // The player picks a file with this text: an archive with these photo files, or a .json.
@@ -41,7 +52,7 @@ test("an archive brings its progress, and its photos later", async () => {
     expect(invoke.mock.calls).toEqual([["pick_progress_file"]]);
 });
 
-test("a .json brings no photos", async () => {
+test("a .json brings the pins, but no photos", async () => {
     picks(serializePersisted(progress), null);
     expect(await pickProgress()).toEqual({ file: { ...progress, photos: [] }, archive: false, missing: 0 });
 });
@@ -52,10 +63,10 @@ test("a cancelled dialog picks nothing", async () => {
 });
 
 test("a file from a newer app is refused", async () => {
-    const newer = serializePersisted(progress).replace('"version": 5', '"version": 6');
+    const newer = serializePersisted(progress).replace('"version": 6', '"version": 7');
     for (const photos of [[], null]) {
         picks(newer, photos);
-        await expect(pickProgress()).rejects.toThrow("Made by a newer version of the app (file version 6).");
+        await expect(pickProgress()).rejects.toThrow("Made by a newer version of the app (file version 7).");
     }
 });
 

@@ -6,6 +6,8 @@ import { firLoaded } from "../fir/firSlice";
 import { emptyFirData } from "../fir/types";
 import { notebookLoaded, noteSet } from "../notebook/notebookSlice";
 import { emptyNotebook } from "../notebook/types";
+import { draftSet, pinDeleted, pinRestored, pinSaved, pinsLoaded, removedPinForgotten } from "../pins/pinsSlice";
+import { defaultLook, type Draft, type OwnPin } from "../pins/types";
 import { createDesktopStore } from "../store";
 import { trackerLoaded } from "../tracker/trackerSlice";
 import { emptyTrackerData } from "../tracker/types";
@@ -63,6 +65,7 @@ async function startSaver() {
     store.dispatch(firLoaded(emptyFirData));
     store.dispatch(viewsLoaded(defaultViews));
     store.dispatch(notebookLoaded(emptyNotebook));
+    store.dispatch(pinsLoaded([]));
     const onSaved = rs.fn();
     const onFailed = rs.fn();
     // New callbacks on every render, as the app gives them.
@@ -85,6 +88,7 @@ async function startSaver() {
     const start = Date.now();
     const type = (text: string) => act(() => void store.dispatch(noteSet({ questId: "q1", text })));
     return {
+        store,
         type,
         onSaved,
         onFailed,
@@ -131,6 +135,61 @@ test("a render of the app doesn't put the save off", async () => {
     rerender();
     await pass(100);
     expect(times()).toEqual([500]);
+});
+
+const pin: OwnPin = {
+    id: "own-1",
+    map: "customs",
+    name: "Sniper rock",
+    floor: null,
+    spot: { x: 12.5, z: -80 },
+    ...defaultLook,
+};
+const draft: Draft = { pin, isNew: true, kept: { line: [], area: [], radius: null }, drawing: null };
+
+test("nothing is saved while the pins aren't loaded", async () => {
+    const store = createDesktopStore();
+    store.dispatch(trackerLoaded(emptyTrackerData));
+    store.dispatch(firLoaded(emptyFirData));
+    store.dispatch(viewsLoaded(defaultViews));
+    store.dispatch(notebookLoaded(emptyNotebook));
+    render(
+        <Provider store={store}>
+            <ProgressSaver canSave settings={settings} onSaved={() => {}} onFailed={() => {}} />
+        </Provider>,
+    );
+    await pass(5000);
+    expect(tauri.saved).toEqual([]);
+    act(() => void store.dispatch(pinsLoaded([pin])));
+    await pass(500);
+    expect(tauri.saved.map(({ contents }) => JSON.parse(contents).pins)).toEqual([[pin]]);
+});
+
+test("drafts are never written to the file", async () => {
+    const { store, type, times } = await startSaver();
+    act(() => void store.dispatch(draftSet({ map: "customs", draft })));
+    await pass(5000);
+    // Not even a write of the same: every step of a drag changes the draft.
+    expect(times()).toEqual([]);
+    type("a");
+    await pass(500);
+    expect(JSON.parse(tauri.saved[0].contents).pins).toEqual([]);
+    expect(tauri.saved[0].contents).not.toContain("Sniper rock");
+});
+
+test("a pin is written when it is saved, deleted and brought back", async () => {
+    const { store } = await startSaver();
+    const written = async (action: Parameters<typeof store.dispatch>[0]) => {
+        tauri.saved = [];
+        act(() => void store.dispatch(action));
+        await pass(3000);
+        return tauri.saved.map(({ contents }) => JSON.parse(contents).pins);
+    };
+    expect(await written(pinSaved(pin))).toEqual([[pin]]);
+    expect(await written(pinDeleted(pin.id))).toEqual([[]]);
+    expect(await written(pinRestored())).toEqual([[pin]]);
+    expect(await written(pinDeleted(pin.id))).toEqual([[]]);
+    expect(await written(removedPinForgotten())).toEqual([]);
 });
 
 test("nothing is written after the saver is gone", async () => {

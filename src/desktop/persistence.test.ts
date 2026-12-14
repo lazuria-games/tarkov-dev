@@ -11,6 +11,7 @@ import {
     serializePersisted,
 } from "./persistence";
 import type { Photo } from "./notebook/types";
+import { defaultLook, type OwnPin } from "./pins/types";
 import { emptyTrackerData } from "./tracker/types";
 import { defaultViews } from "./views/types";
 
@@ -21,6 +22,7 @@ const defaults = {
     views: defaultViews,
     notes: {},
     photos: [],
+    pins: [],
 };
 
 const QUEST_PHOTO: Photo = {
@@ -36,6 +38,15 @@ const PIN_PHOTO: Photo = {
     address: "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/a/ab/X.png/revision/latest?cb=1",
     onlineOnly: true,
     addedAt: 1765447201000,
+};
+const OWN_PIN: OwnPin = {
+    id: "own-1",
+    map: "customs",
+    name: "Sniper rock",
+    floor: null,
+    spot: { x: 12.5, z: -80 },
+    ...defaultLook,
+    shape: { kind: "circle", radius: 15 },
 };
 
 // loadPersisted reads through the Tauri bridge: fake the command at its lowest level.
@@ -85,8 +96,8 @@ test("a progress file that can't be read is refused, never replaced by defaults"
 });
 
 test("a newer progress file is refused with the import's wording", async () => {
-    tauri.stored = '{"version":6,"settings":{"logsDir":"D:\\\\Logs"}}';
-    await expect(loadPersisted()).rejects.toThrow("Made by a newer version of the app (file version 6).");
+    tauri.stored = '{"version":7,"settings":{"logsDir":"D:\\\\Logs"}}';
+    await expect(loadPersisted()).rejects.toThrow("Made by a newer version of the app (file version 7).");
     await expect(loadPersisted()).rejects.toMatchObject({ kind: "newer" });
 });
 
@@ -114,6 +125,7 @@ test("reads a version 1 file", () => {
         views: defaultViews,
         notes: {},
         photos: [],
+        pins: [],
     });
 });
 
@@ -175,19 +187,21 @@ test("round trip", () => {
         },
         notes: {},
         photos: [],
+        pins: [],
     };
     expect(parsePersisted(serializePersisted(file))).toEqual(file);
 });
 
 test("file format", () => {
     expect(JSON.parse(serializePersisted(defaults))).toEqual({
-        version: 5,
+        version: 6,
         settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
         tracker: emptyTrackerData,
         fir: emptyFirData,
         views: defaultViews,
         notes: {},
         photos: [],
+        pins: [],
     });
 });
 
@@ -242,8 +256,8 @@ test("rejects a file that isn't the app's", () => {
 });
 
 test("rejects a newer version", () => {
-    expect(() => parseProgressFile('{"version":6,"settings":{}}')).toThrow(
-        "Made by a newer version of the app (file version 6).",
+    expect(() => parseProgressFile('{"version":7,"settings":{}}')).toThrow(
+        "Made by a newer version of the app (file version 7).",
     );
 });
 
@@ -255,6 +269,7 @@ test("reads an exported file", () => {
         views: { ...defaultViews, fir: { groupBy: "none" as const, collapsed: [] } },
         notes: { q1: "Bring the key" },
         photos: [QUEST_PHOTO],
+        pins: [OWN_PIN],
     };
     expect(parseProgressFile(serializePersisted(file))).toEqual(file);
 });
@@ -299,6 +314,7 @@ test("a version 3 file keeps everything and starts without labels", () => {
         views: defaultViews,
         notes: {},
         photos: [],
+        pins: [],
     });
 });
 
@@ -341,6 +357,7 @@ test("a version 4 file starts without notes and photos", async () => {
         views: { ...defaultViews, fir: { groupBy: "none", collapsed: [] } },
         notes: {},
         photos: [],
+        pins: [],
     });
 });
 
@@ -374,7 +391,7 @@ test("only older files are kept, as version 1 when they don't say", async () => 
 });
 
 test("a file that is refused is not copied", async () => {
-    for (const text of ["garbage", "[]", '{"version":6}']) {
+    for (const text of ["garbage", "[]", '{"version":7}']) {
         tauri.stored = text;
         await expect(loadPersisted()).rejects.toBeInstanceOf(ProgressFileError);
     }
@@ -388,6 +405,51 @@ test("a copy that can't be kept refuses the file", async () => {
     await expect(loadPersisted()).rejects.toThrow(
         "its version 4 could not be copied before the first save (disk full)",
     );
+});
+
+test("a file before version 6 has no pins, and is copied before the first save", async () => {
+    tauri.stored = JSON.stringify({
+        version: 5,
+        settings: { logsDir: "D:\\Logs" },
+        tracker: { ticked: ["o1"] },
+        notes: { q1: "Bring the key" },
+        photos: [QUEST_PHOTO],
+    });
+    const file = await loadPersisted();
+    expect(tauri.kept).toEqual([5]);
+    expect(file).toEqual({
+        ...defaults,
+        settings: { logsDir: "D:\\Logs", screenshotsDir: null },
+        tracker: { ...emptyTrackerData, ticked: ["o1"] },
+        notes: { q1: "Bring the key" },
+        photos: [QUEST_PHOTO],
+    });
+    expect(JSON.parse(serializePersisted(file)).version).toBe(6);
+});
+
+test("pins survive saving, after the photos", () => {
+    const file = { ...defaults, photos: [QUEST_PHOTO], pins: [OWN_PIN] };
+    const text = serializePersisted(file);
+    expect(parsePersisted(text)).toEqual(file);
+    expect(Object.keys(JSON.parse(text)).slice(-2)).toEqual(["photos", "pins"]);
+});
+
+test("a damaged pin loses only itself", () => {
+    const text = JSON.stringify({
+        version: 6,
+        settings: { logsDir: "D:\\Logs" },
+        tracker: { ticked: ["o1"] },
+        photos: [QUEST_PHOTO],
+        pins: [{ ...OWN_PIN, id: "own-2", spot: null }, OWN_PIN],
+    });
+    const file = parsePersisted(text);
+    expect(file.tracker.ticked).toEqual(["o1"]);
+    expect(file.photos).toEqual([QUEST_PHOTO]);
+    expect(file.pins).toEqual([OWN_PIN]);
+    expect(parsePersisted('{"version":6,"tracker":{"ticked":["o1"]},"pins":"x"}')).toMatchObject({
+        tracker: { ticked: ["o1"] },
+        pins: [],
+    });
 });
 
 test("notes and photos survive saving", () => {

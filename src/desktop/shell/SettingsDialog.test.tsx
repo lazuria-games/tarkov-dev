@@ -5,6 +5,7 @@ import { emptyFirData } from "../fir/types";
 import { DEFAULT_LOGS_DIR, type PersistedFile, serializePersisted } from "../persistence";
 import { emptyLabelSet } from "../labels/types";
 import type { Photo } from "../notebook/types";
+import { defaultLook, type OwnPin } from "../pins/types";
 import { emptyTrackerData } from "../tracker/types";
 import { defaultViews } from "../views/types";
 import SettingsDialog from "./SettingsDialog";
@@ -26,7 +27,16 @@ const photo = (n: number): Photo => ({
     addedAt: n,
 });
 
-const current: Pick<PersistedFile, "tracker" | "fir" | "notes" | "photos"> = {
+const pin = (n: number): OwnPin => ({
+    id: `pin-${n}`,
+    map: "customs",
+    name: "Sniper rock",
+    floor: null,
+    spot: { x: 12.5, z: -80 },
+    ...defaultLook,
+});
+
+const current: Pick<PersistedFile, "tracker" | "fir" | "notes" | "photos" | "pins"> = {
     tracker: {
         ...emptyTrackerData,
         events: [{ type: "questAccepted", taskId: "q1", at: 1765447200000 }],
@@ -43,6 +53,7 @@ const current: Pick<PersistedFile, "tracker" | "fir" | "notes" | "photos"> = {
     },
     notes: { q1: "Bring the **key**" },
     photos: [photo(1), photo(2)],
+    pins: [pin(1), pin(2)],
 };
 
 const incoming: PersistedFile = {
@@ -52,6 +63,7 @@ const incoming: PersistedFile = {
     views: defaultViews,
     notes: {},
     photos: [],
+    pins: [],
 };
 
 const BACKUP = "C:\\Users\\me\\Downloads\\backup.zip";
@@ -99,7 +111,7 @@ test("the replace prompt names what the current progress would lose", async () =
     await chooseProgressFile(incoming);
     const prompt = screen.getByText(/^Replace all progress with this file\?/);
     expect(prompt.textContent).toContain(
-        "Your current progress (1 log event, 0 quest marks, 2 ticked objectives, 1 pin change, 1 built hideout station, 2 owned counts, 1 tracked quest, 1 quest group, 0 item categories, 1 note, 2 photos) is exported to Downloads first.",
+        "Your current progress (1 log event, 0 quest marks, 2 ticked objectives, 1 pin change, 1 built hideout station, 2 owned counts, 1 tracked quest, 1 quest group, 0 item categories, 2 own pins, 1 note, 2 photos) is exported to Downloads first.",
     );
 });
 
@@ -154,13 +166,25 @@ const withPhotos: PersistedFile = { ...incoming, notes: { q1: "a", q2: "b" }, ph
 test("the prompt counts notes and photos", async () => {
     renderDialog();
     await chooseArchive(withPhotos, [photo(1).id, photo(2).id, photo(3).id]);
-    expect(promptText()).toContain("0 item categories, 2 notes, 3 photos. Your current progress (1 log event");
+    expect(promptText()).toContain(
+        "0 item categories, 0 own pins, 2 notes, 3 photos. Your current progress (1 log event",
+    );
     await chooseArchive(withPhotos, [photo(1).id]);
     await waitFor(() => expect(promptText()).toContain("3 photos. 2 of its photos are not in the file. Your"));
     await chooseArchive(withPhotos, [photo(1).id, photo(2).id]);
     await waitFor(() => expect(promptText()).toContain("3 photos. 1 of its photos is not in the file. Your"));
     await chooseProgressFile(withPhotos);
     await waitFor(() => expect(promptText()).toContain("2 notes, 0 photos. A .json file brings no photos. Your"));
+});
+
+test("the replace question counts own pins", async () => {
+    renderDialog({ current: () => ({ ...current, pins: [] }) });
+    await chooseProgressFile({ ...incoming, pins: [pin(1)] });
+    expect(promptText()).toContain("0 item categories, 1 own pin, 0 notes, 0 photos. A .json file brings no photos.");
+    expect(promptText()).toContain("0 item categories, 0 own pins, 1 note, 2 photos) is exported to Downloads first.");
+    // Pins need no files of their own, so a .json brings them all.
+    await chooseProgressFile({ ...incoming, pins: [pin(1), pin(2)] });
+    await waitFor(() => expect(promptText()).toContain("2 own pins, 0 notes"));
 });
 
 test("photos come in before the progress is replaced", async () => {

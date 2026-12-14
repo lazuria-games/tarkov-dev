@@ -64,6 +64,8 @@ test("kinds, maps and objectives on one spot are places of their own", () => {
         { kind: "objectivePin", objectiveId: "o2", map: "customs", position: { ...spot, x: 1 } },
         objective,
         { kind: "quest", questId: "o1" },
+        { kind: "ownPin", pinId: "o1", map: "customs" },
+        { kind: "ownPin", pinId: "o2", map: "customs" },
     ];
     for (const a of places) {
         expect(places.filter((b) => samePlace(a, b))).toEqual([a]);

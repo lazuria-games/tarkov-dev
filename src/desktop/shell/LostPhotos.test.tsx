@@ -6,6 +6,8 @@ import { fetchMaps } from "../../features/maps/index.js";
 import { fetchQuests } from "../../features/quests/index.js";
 import { photoAdded, photoRestored } from "../notebook/notebookSlice";
 import type { Photo, PhotoPlace } from "../notebook/types";
+import { pinDeleted, pinRestored, pinsLoaded } from "../pins/pinsSlice";
+import { defaultLook, type OwnPin } from "../pins/types";
 import { createDesktopStore } from "../store";
 import LostPhotos from "./LostPhotos";
 
@@ -112,4 +114,33 @@ test("shows nothing while the data hasn't loaded", () => {
         photo(2, extract(10), "Gate 3"),
     ]);
     expect(container.innerHTML).toBe("");
+});
+
+const ownPin: OwnPin = {
+    id: "own-1",
+    map: "factory",
+    name: "Dark corner",
+    floor: null,
+    spot: { x: 1, z: 2 },
+    ...defaultLook,
+};
+const ofOwnPin = (n: number, pinId = ownPin.id) => photo(n, { kind: "ownPin", pinId, map: "factory" }, "Dark corner");
+
+test("a deleted pin's photos are listed under its map and name, until Undo", () => {
+    store.dispatch(pinsLoaded([ownPin]));
+    show([ofOwnPin(1), ofOwnPin(2)]);
+    expect(header()).toBeNull();
+    act(() => void store.dispatch(pinDeleted(ownPin.id)));
+    fireEvent.click(header()!);
+    expect(screen.getAllByRole("button", { name: /^Photo \d of 2: Factory · Dark corner$/ })).toHaveLength(2);
+    act(() => void store.dispatch(pinRestored()));
+    expect(header()).toBeNull();
+});
+
+// The order the parts of the file arrive in must not show photos as lost for a moment.
+test("an own pin's photo isn't lost before the pins were loaded", () => {
+    show([ofOwnPin(1), ofOwnPin(2, "gone")]);
+    expect(header()).toBeNull();
+    act(() => void store.dispatch(pinsLoaded([ownPin])));
+    expect(header()?.textContent).toContain("(1)");
 });

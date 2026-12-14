@@ -42,12 +42,15 @@ function readPlace(raw: unknown): PhotoPlace | null {
     if (!isPlainObject(raw)) {
         return null;
     }
-    const { kind, questId, objectiveId, pin, map } = raw;
+    const { kind, questId, objectiveId, pin, pinId, map } = raw;
     if (kind === "quest") {
         return isText(questId) ? { kind, questId } : null;
     }
     if (kind === "objective") {
         return isText(objectiveId) ? { kind, objectiveId } : null;
+    }
+    if (kind === "ownPin") {
+        return isText(pinId) && isText(map) ? { kind, pinId, map } : null;
     }
     const position = readPosition(raw.position);
     if (!position || !isText(map)) {

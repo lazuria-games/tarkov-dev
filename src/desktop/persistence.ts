@@ -3,6 +3,8 @@ import { sanitizeFirData } from "./fir/sanitize";
 import { emptyFirData, type FirData } from "./fir/types";
 import { sanitizeNotebook } from "./notebook/sanitize";
 import { emptyNotebook, type Notebook } from "./notebook/types";
+import { sanitizePins } from "./pins/sanitize";
+import type { OwnPin } from "./pins/types";
 import { errorMessage } from "./shell/error-text";
 import { isPlainObject } from "./tracker/import";
 import { sanitizeTrackerData } from "./tracker/sanitize";
@@ -20,15 +22,17 @@ export type PersistedFile = {
     views: Views;
     notes: Notebook["notes"];
     photos: Notebook["photos"]; // what is known of them; the photos themselves are files
+    pins: OwnPin[];
 };
 
 export const DEFAULT_LOGS_DIR = "C:\\Battlestate Games\\Escape from Tarkov\\Logs";
 
-const FILE_VERSION = 5;
+const FILE_VERSION = 6;
 
 // Reads the state file's text; anything missing or malformed falls back to the defaults.
 // A version 1 file (Stage 1) has settings only; a version 2 file has no fir part;
-// a file before version 4 has no tracked quests, labels or views; before version 5, no notes or photos.
+// a file before version 4 has no tracked quests, labels or views; before version 5, no notes or photos;
+// before version 6, no own pins.
 export function parsePersisted(text: string | null): PersistedFile {
     const defaults: PersistedFile = {
         settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
@@ -36,6 +40,7 @@ export function parsePersisted(text: string | null): PersistedFile {
         fir: emptyFirData,
         views: defaultViews,
         ...emptyNotebook,
+        pins: [],
     };
     if (!text) {
         return defaults;
@@ -47,6 +52,7 @@ export function parsePersisted(text: string | null): PersistedFile {
         views?: unknown;
         notes?: unknown;
         photos?: unknown;
+        pins?: unknown;
     } | null;
     try {
         raw = JSON.parse(text);
@@ -69,6 +75,7 @@ export function parsePersisted(text: string | null): PersistedFile {
         fir,
         views: sanitizeViews(raw?.views),
         ...sanitizeNotebook(raw?.notes, raw?.photos),
+        pins: sanitizePins(raw?.pins),
     };
 }
 
@@ -88,6 +95,7 @@ export function serializePersisted(file: PersistedFile): string {
             views: file.views,
             notes: file.notes,
             photos: file.photos,
+            pins: file.pins,
         },
         null,
         1,

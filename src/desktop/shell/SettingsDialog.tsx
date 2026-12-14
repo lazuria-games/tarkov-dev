@@ -18,7 +18,7 @@ import { FACTIONS, type Faction, type ImportedProgress } from "../tracker/types"
 import { errorMessage } from "./error-text";
 import { missingText, type PickedProgress, pickProgress } from "./progress-transfer";
 
-type Progress = Pick<PersistedFile, "tracker" | "fir" | "notes" | "photos">;
+type Progress = Pick<PersistedFile, "tracker" | "fir" | "notes" | "photos" | "pins">;
 
 type Props = {
     open: boolean;
@@ -54,7 +54,7 @@ type Message = { text: string; error: boolean };
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const positive = (values: Record<string, number>) => Object.values(values).filter((value) => value > 0).length;
 
-function progressSummary({ tracker, fir, notes, photos }: Progress): string {
+function progressSummary({ tracker, fir, notes, photos, pins }: Progress): string {
     return [
         count(tracker.events.length, "log event"),
         count(Object.keys(tracker.marks).length, "quest mark"),
@@ -65,6 +65,7 @@ function progressSummary({ tracker, fir, notes, photos }: Progress): string {
         count(tracker.tracked.length, "tracked quest"),
         count(tracker.groups.labels.length, "quest group"),
         count(fir.categories.labels.length, "item category", "item categories"),
+        count(pins.length, "own pin"),
         count(Object.keys(notes).length, "note"),
         count(photos.length, "photo"),
     ].join(", ");

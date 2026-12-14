@@ -39,13 +39,16 @@ function titleOf({ place, placeName }: Photo, maps: NamedMap[]): string {
     return `${maps.find((map) => map.normalizedName === key)?.name ?? key} · ${name}`;
 }
 
-// Photos whose quest, objective or pin the game's data no longer has, to look at or remove.
+// Photos whose quest, objective or pin the game's data no longer has, or whose own pin was deleted, to
+// look at or remove.
 export default function LostPhotos() {
     const photos = useSelector((root: DesktopRootState) => root.notebook.data.photos);
     // As they came, not as the pages filter them: a quest that is only hidden isn't gone.
     const quests = useSelector((root: DesktopRootState) => root.quests.data.tasks) as LostQuest[];
     const maps = useSelector((root: DesktopRootState) => root.maps.data.maps) as NamedMap[];
-    const lost = useMemo(() => lostPhotos(photos, { quests, maps }), [photos, quests, maps]);
+    const pins = useSelector((root: DesktopRootState) => (root.pins.loaded ? root.pins.data : null));
+    const ownPinIds = useMemo(() => pins && new Set(pins.map((pin) => pin.id)), [pins]);
+    const lost = useMemo(() => lostPhotos(photos, { quests, maps, ownPinIds }), [photos, quests, maps, ownPinIds]);
     const [collapsed, setCollapsed] = useState(true);
     if (lost.length === 0) {
         return null;

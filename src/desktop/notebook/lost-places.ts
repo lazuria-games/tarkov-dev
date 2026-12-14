@@ -41,10 +41,14 @@ const SPOTS: Record<PinKind, (map: LostMap) => Position[]> = {
     "hazard": (map) => [...positions(map.hazards), ...positions(map.artillery?.zones)],
 };
 
-// Photos whose place isn't in the game's data any more. Without any quests, or any maps, the data
-// hasn't loaded, so nothing of that sort counts as lost.
-export function lostPhotos(photos: Photo[], data: { quests: LostQuest[]; maps: LostMap[] }): Photo[] {
-    const { quests, maps } = data;
+// Photos whose place isn't in the game's data any more, or whose own pin was deleted. Without any
+// quests, or any maps, the data hasn't loaded, so nothing of that sort counts as lost. The player can
+// have no own pins at all, so there it is null that says they haven't loaded.
+export function lostPhotos(
+    photos: Photo[],
+    data: { quests: LostQuest[]; maps: LostMap[]; ownPinIds: Set<string> | null },
+): Photo[] {
+    const { quests, maps, ownPinIds } = data;
     const questIds = new Set(quests.map((quest) => quest.id));
     const objectiveIds = new Set(quests.flatMap((quest) => quest.objectives.map((objective) => objective.id)));
 
@@ -65,6 +69,8 @@ export function lostPhotos(photos: Photo[], data: { quests: LostQuest[]; maps: L
                 return quests.length > 0 && !objectiveIds.has(place.objectiveId);
             case "pin":
                 return maps.length > 0 && !pinExists(place);
+            case "ownPin":
+                return ownPinIds !== null && !ownPinIds.has(place.pinId);
         }
     });
 }

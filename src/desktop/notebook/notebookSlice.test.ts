@@ -139,6 +139,7 @@ test("reads every kind of place and orders the list", () => {
             onlineOnly: true,
         },
         { ...photo(4), place: { kind: "pin", pin: "extract_pmc", map: "customs", position } },
+        { ...photo(5), place: { kind: "ownPin", pinId: "own-1", map: "customs" } },
     ];
     const raw = JSON.parse(JSON.stringify([...photos].reverse()));
     expect(sanitizeNotebook({ q1: "text" }, raw)).toEqual({ notes: { q1: "text" }, photos });
@@ -162,6 +163,8 @@ test("drops damaged notes and photos one by one", () => {
         { ...photo(2), place: { ...pin, position: { x: 1, y: 2 } } },
         { ...photo(2), place: { ...pin, position: { x: 1, y: 2, z: Infinity } } },
         { ...photo(2), place: { kind: "objectivePin", map: "customs", position } },
+        { ...photo(2), place: { kind: "ownPin", map: "customs" } },
+        { ...photo(2), place: { kind: "ownPin", pinId: "own-1", map: "" } },
         { ...photo(2), address: "file:///C:/a.png" },
         { ...photo(2), address: "javascript:alert(1)" },
         { ...photo(2), address: 7 },

@@ -33,6 +33,7 @@ import { viewsLoaded } from "../views/viewsSlice";
 import { notebookLoaded, photosAllowed } from "../notebook/notebookSlice";
 import { byAddedAt } from "../notebook/places";
 import PhotoMessages from "../photos/PhotoMessages";
+import { pinsLoaded } from "../pins/pinsSlice";
 import { ScreenshotFollower } from "../position/screenshot-follower";
 import type { ScreenshotFile } from "../position/types";
 import { usePlayerPosition } from "../position/use-player-position";
@@ -168,6 +169,7 @@ export default function DesktopApp() {
                     reduxDispatch(firLoaded(file.fir));
                     reduxDispatch(viewsLoaded(file.views));
                     reduxDispatch(notebookLoaded({ notes: file.notes, photos: file.photos }));
+                    reduxDispatch(pinsLoaded(file.pins));
                     setCanSave(true);
                     allowPhotos();
                 }
@@ -287,11 +289,12 @@ export default function DesktopApp() {
         reduxDispatch(factionSet(faction));
     };
 
-    // The photos the last export lists. While it replaces, the dialog starts no other one.
-    const exportedPhotosRef = useRef<Set<string>>(new Set());
+    // The ids of the photos and own pins the last export lists. While it replaces, the dialog starts
+    // no other one.
+    const exportedRef = useRef<Set<string>>(new Set());
 
     const exportCurrent = async () => {
-        const { tracker, fir, views, notebook } = store.getState();
+        const { tracker, fir, views, notebook, pins } = store.getState();
         const { notes, photos } = notebook.data;
         const contents = serializePersisted({
             settings: state.settings,
@@ -300,15 +303,16 @@ export default function DesktopApp() {
             views: views.data,
             notes,
             photos,
+            pins: pins.data,
         });
-        exportedPhotosRef.current = new Set(photos.map((photo) => photo.id));
+        exportedRef.current = new Set([...photos, ...pins.data].map(({ id }) => id));
         const withFiles = photos.filter((photo) => !photo.onlineOnly).map((photo) => photo.id);
         return exportProgress(exportFileName(new Date()), contents, withFiles);
     };
 
     const currentProgress = () => {
-        const { tracker, fir, notebook } = store.getState();
-        return { tracker: tracker.data, fir: fir.data, ...notebook.data };
+        const { tracker, fir, notebook, pins } = store.getState();
+        return { tracker: tracker.data, fir: fir.data, ...notebook.data, pins: pins.data };
     };
 
     // The dialog stays open afterwards to say where the backup went. The photos come first: when they
@@ -317,15 +321,18 @@ export default function DesktopApp() {
         if (archive) {
             await bringInPhotos();
         }
-        // One can still arrive after the backup, from a slow address or by Undo. It would be nowhere.
-        const known = new Set([...exportedPhotosRef.current, ...file.photos.map((photo) => photo.id)]);
-        const arrived = store.getState().notebook.data.photos.filter((photo) => !known.has(photo.id));
-        const photos = [...file.photos, ...arrived].sort(byAddedAt);
+        // A photo or a pin can still arrive after the backup, from a slow address or by Undo. It would
+        // be nowhere.
+        const known = new Set([...exportedRef.current, ...[...file.photos, ...file.pins].map(({ id }) => id)]);
+        const { notebook, pins } = store.getState();
+        const isNew = ({ id }: { id: string }) => !known.has(id);
+        const photos = [...file.photos, ...notebook.data.photos.filter(isNew)].sort(byAddedAt);
         dispatch({ type: "logsDirChanged", settings: file.settings });
         reduxDispatch(trackerLoaded(file.tracker));
         reduxDispatch(firLoaded(file.fir));
         reduxDispatch(viewsLoaded(file.views));
         reduxDispatch(notebookLoaded({ notes: file.notes, photos }));
+        reduxDispatch(pinsLoaded([...file.pins, ...pins.data.filter(isNew)]));
     };
 
     return (

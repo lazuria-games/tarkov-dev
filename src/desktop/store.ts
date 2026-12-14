@@ -13,6 +13,7 @@ import socketsReducer from "#src/features/sockets/socketsSlice";
 import settingsReducer from "#src/features/settings/settingsSlice";
 import { firReducer } from "./fir/firSlice";
 import { notebookReducer } from "./notebook/notebookSlice";
+import { pinsReducer } from "./pins/pinsSlice";
 import { positionReducer } from "./position/positionSlice";
 import { trackerReducer } from "./tracker/trackerSlice";
 import { viewsReducer } from "./views/viewsSlice";
@@ -39,6 +40,7 @@ export const createDesktopStore = () =>
             position: positionReducer,
             views: viewsReducer,
             notebook: notebookReducer,
+            pins: pinsReducer,
         },
         middleware: (getDefaultMiddleware) =>
             getDefaultMiddleware({
