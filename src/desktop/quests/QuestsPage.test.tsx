@@ -19,6 +19,8 @@ import {
 } from "../tracker/trackerSlice";
 import { emptyTrackerData } from "../tracker/types";
 import { questViewChanged, viewsReducer } from "../views/viewsSlice";
+import type GraphPanel from "./graph/GraphPanel";
+import { forgetGraph, graphMemory } from "./graph/graph-memory";
 import QuestsPage from "./QuestsPage";
 
 const { openUrl } = rs.hoisted(() => ({ openUrl: rs.fn<(url: string | URL) => Promise<void>>(async () => {}) }));
@@ -66,6 +68,7 @@ const MAPS = [{ id: "m-customs", name: "Customs", normalizedName: "customs" }];
 const hooks = { questsStatus: "succeeded", quests: TASKS, mapsStatus: "succeeded", maps: MAPS };
 const renders: string[] = [];
 const stripRenders: string[] = [];
+const panelProps: React.ComponentProps<typeof GraphPanel>[] = [];
 let lazyObserver: typeof IntersectionObserver;
 
 // A fresh copy on every call, like the real selector when the shown pins change.
@@ -96,7 +99,16 @@ rs.mock("../photos/PhotoStrip", () => ({
     },
 }));
 
+rs.mock("./graph/GraphPanel", () => ({
+    default: (props: React.ComponentProps<typeof GraphPanel>) => {
+        panelProps.push(props);
+        return <div data-testid="graph" />;
+    },
+}));
+
 beforeEach(() => {
+    forgetGraph();
+    panelProps.length = 0;
     Object.assign(hooks, { questsStatus: "succeeded", quests: TASKS, mapsStatus: "succeeded", maps: MAPS });
     renders.length = 0;
     // Rows mount at once, as where there is no IntersectionObserver; the lazy test puts the fake one back.
@@ -662,4 +674,251 @@ test("another quest from the map opens its row again", () => {
     expect(rowHeaderIn(/Pinned Accepted/).getAttribute("aria-expanded")).toBe("false");
     rerender(page("q-alpha"));
     expect(rowHeaderIn(/Alpha Accepted/).getAttribute("aria-expanded")).toBe("true");
+});
+
+const THIRD = { ...TASKS[1], id: "q-charlie", name: "Charlie", objectives: [objective("o-charlie")] };
+const panel = () => panelProps[panelProps.length - 1];
+const chosen = () => panel().choice;
+const chooseInGraph = (id: string | null) => act(() => panel().onChoose(id));
+const scroller = () => document.querySelector(".desktop-quests") as HTMLElement;
+const sectionOf = (title: RegExp) => {
+    const header = screen.queryByRole("button", { name: title });
+    return header && within(header.closest("section") as HTMLElement);
+};
+const outlined = () =>
+    [...document.querySelectorAll(".desktop-quest-chosen")].map(
+        (row) => row.querySelector(".desktop-quest-name")?.textContent,
+    );
+
+test("opening a row chooses it in the graph, closing it doesn't", () => {
+    renderPage();
+    expect(chosen()).toBeNull();
+    scroller().scrollTop = 300;
+    fireEvent.click(rowHeader("Alpha"));
+    expect(chosen()).toEqual({ id: "q-alpha" });
+    expect(outlined()).toEqual(["Alpha"]);
+    expect(sectionOf(/From the graph/)).toBeNull();
+    expect(scroller().scrollTop).toBe(300);
+    fireEvent.click(rowHeader("Bravo"));
+    const choice = chosen();
+    expect(choice).toEqual({ id: "q-bravo" });
+    expect(outlined()).toEqual(["Bravo"]);
+    fireEvent.click(rowHeader("Alpha"));
+    fireEvent.click(rowHeader("Bravo"));
+    expect(rowHeader("Bravo").getAttribute("aria-expanded")).toBe("false");
+    expect(chosen()).toBe(choice);
+    // A new object, so that the graph moves back to the quest.
+    fireEvent.click(rowHeader("Bravo"));
+    expect(chosen()).toEqual({ id: "q-bravo" });
+    expect(chosen()).not.toBe(choice);
+});
+
+test("the star, the wiki button and the menus don't choose", () => {
+    const { store } = renderPage();
+    const row = () => within(rowHeader("Alpha"));
+    const pick = (menu: string, option: string) => {
+        fireEvent.mouseDown(row().getByRole("combobox", { name: menu }));
+        fireEvent.click(within(screen.getByRole("listbox")).getByText(option));
+    };
+    pick("Pins", "Show");
+    expect(store.getState().tracker.data.pinOverrides["q-alpha"]).toBe("shown");
+    pick("State", "Accepted");
+    fireEvent.click(row().getByRole("button", { name: "Wiki page of Alpha" }));
+    fireEvent.click(row().getByRole("button", { name: "Track Alpha" }));
+    expect(store.getState().tracker.data.tracked).toEqual(["q-alpha"]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit groups of Alpha" })[0]);
+    expect(screen.getByText("Groups of Alpha")).toBeTruthy();
+    expect(chosen()).toBeNull();
+    expect(outlined()).toEqual([]);
+});
+
+test("a quest clicked in the graph comes first, open and outlined, whatever the filters", () => {
+    const { store } = renderPage();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "zzz" } });
+    scroller().scrollTop = 300;
+    chooseInGraph("q-alpha");
+    expect(chosen()).toEqual({ id: "q-alpha" });
+    expect(scroller().scrollTop).toBe(0);
+    expect(document.querySelectorAll(".desktop-section")).toHaveLength(1);
+    expect(sectionOf(/From the graph/)?.getByText("Objective o-alpha")).toBeTruthy();
+    expect(outlined()).toEqual(["Alpha"]);
+    expect(screen.queryByText("No quests match.")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "" } });
+    expect(document.querySelector(".desktop-section")?.textContent).toContain("From the graph");
+    // Its other place in the list is outlined too.
+    expect(outlined()).toEqual(["Alpha", "Alpha"]);
+    fireEvent.click(screen.getByRole("button", { name: /From the graph/ }));
+    expect(store.getState().views.data.quests.collapsed).toEqual([]);
+    // Another row takes the outline; the section stays.
+    fireEvent.click(rowHeader("Bravo"));
+    expect(outlined()).toEqual(["Bravo"]);
+    expect(sectionOf(/From the graph/)?.getByText("Objective o-alpha")).toBeTruthy();
+});
+
+test("clicking the same quest in the graph opens its row again", () => {
+    renderPage();
+    chooseInGraph("q-alpha");
+    const choice = chosen();
+    const header = () => sectionOf(/From the graph/)?.getByRole("button", { name: /Alpha Accepted/ }) as HTMLElement;
+    fireEvent.click(header());
+    expect(header().getAttribute("aria-expanded")).toBe("false");
+    scroller().scrollTop = 300;
+    chooseInGraph("q-alpha");
+    expect(header().getAttribute("aria-expanded")).toBe("true");
+    expect(scroller().scrollTop).toBe(0);
+    expect(chosen()).toEqual({ id: "q-alpha" });
+    expect(chosen()).not.toBe(choice);
+});
+
+test("a gate leaves the list alone", () => {
+    renderPage();
+    chooseInGraph("q-alpha");
+    scroller().scrollTop = 300;
+    chooseInGraph("gate:1");
+    expect(chosen()).toEqual({ id: "gate:1" });
+    expect(sectionOf(/From the graph/)?.getByText("Objective o-alpha")).toBeTruthy();
+    expect(scroller().scrollTop).toBe(300);
+    expect(outlined()).toEqual([]);
+});
+
+test("an empty spot takes the graph's section away but not the map's", () => {
+    render(
+        <Provider store={makeStore()}>
+            <QuestsPage fromMap="q-alpha" />
+        </Provider>,
+    );
+    chooseInGraph(null);
+    expect(chosen()).toBeNull();
+    expect(outlined()).toEqual([]);
+    expect(sectionOf(/From the map/)?.getByText("Objective o-alpha")).toBeTruthy();
+    // There is one such section: the latest click wins.
+    chooseInGraph("q-bravo");
+    expect(sectionOf(/From the map/)).toBeNull();
+    expect(sectionOf(/From the graph/)?.getByText("Objective o-bravo")).toBeTruthy();
+    chooseInGraph(null);
+    expect(chosen()).toBeNull();
+    expect(sectionOf(/From the (graph|map)/)).toBeNull();
+});
+
+test("a quest from the map is chosen in the graph too", () => {
+    const store = makeStore();
+    Object.assign(hooks, { questsStatus: "loading", quests: [] });
+    const page = (fromMap?: string) => (
+        <Provider store={store}>
+            <QuestsPage fromMap={fromMap} />
+        </Provider>
+    );
+    const { rerender } = render(page("q-alpha"));
+    Object.assign(hooks, { questsStatus: "succeeded", quests: TASKS });
+    rerender(page("q-alpha"));
+    expect(chosen()).toEqual({ id: "q-alpha" });
+    expect(outlined()).toEqual(["Alpha", "Alpha"]);
+    rerender(page("q-bravo"));
+    expect(chosen()).toEqual({ id: "q-bravo" });
+    expect(sectionOf(/From the map/)?.getByText("Objective o-bravo")).toBeTruthy();
+    // A click on the Quests tab while it shows: the link from the map is gone.
+    rerender(page());
+    expect(chosen()).toEqual({ id: "q-bravo" });
+    expect(sectionOf(/From the map/)).toBeNull();
+});
+
+test("choosing renders only the rows whose outline changes", () => {
+    hooks.quests = [...TASKS, THIRD];
+    renderPage();
+    renders.length = 0;
+    chooseInGraph("q-alpha");
+    expect(renders).toEqual(["Alpha", "Alpha"]);
+    renders.length = 0;
+    fireEvent.click(rowHeader("Bravo"));
+    expect([...renders].sort()).toEqual(["Alpha", "Alpha", "Bravo"]);
+});
+
+test("the choice survives a visit to another tab", () => {
+    const { store, unmount } = renderPage();
+    chooseInGraph("q-alpha");
+    const choice = chosen();
+    unmount();
+    expect(graphMemory.choice).toBe(choice);
+    panelProps.length = 0;
+    renderPage(store);
+    // The very same object: the graph's camera belongs to it.
+    expect(panelProps[0].choice).toBe(choice);
+    expect(outlined()).toEqual(["Alpha"]);
+    expect(sectionOf(/From the graph/)).toBeNull();
+    chooseInGraph(null);
+    expect(graphMemory.choice).toBeNull();
+});
+
+test("without quests there is no graph", () => {
+    Object.assign(hooks, { questsStatus: "loading", quests: [] });
+    const { store, unmount } = renderPage();
+    expect(screen.getByText("Loading quests…")).toBeTruthy();
+    expect(screen.queryByTestId("graph")).toBeNull();
+    unmount();
+    hooks.questsStatus = "failed";
+    renderPage(store);
+    expect(screen.getByText("Could not load quests.")).toBeTruthy();
+    expect(screen.queryByTestId("graph")).toBeNull();
+    cleanup();
+    Object.assign(hooks, { questsStatus: "succeeded", quests: TASKS });
+    renderPage();
+    // Above the scrolling list, not inside it.
+    expect(screen.getByTestId("graph").nextElementSibling).toBe(scroller());
+});
+
+// A list 160 px high, with the section on top of it 100 px below the list's start.
+function lowList(sectionHeight: number) {
+    return rs.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        if (this === scroller()) return { top: 500, bottom: 660 } as DOMRect;
+        const top = 600 - scroller().scrollTop;
+        return { top, bottom: top + sectionHeight } as DOMRect;
+    });
+}
+
+for (const [size, height, scrolled] of [
+    ["fits below the filters is not scrolled to", 50, 0],
+    // 22 px of it, with the 2 px of the outline, would be out of sight.
+    ["doesn't fit below the filters is scrolled to just far enough", 80, 22],
+    ["is higher than the list starts at its header", 400, 100],
+] as const) {
+    test(`a section from the graph that ${size}`, () => {
+        renderPage();
+        const layout = lowList(height);
+        try {
+            scroller().scrollTop = 700;
+            chooseInGraph("q-alpha");
+            expect(scroller().scrollTop).toBe(scrolled);
+            // Again, from where the last click left it.
+            chooseInGraph("q-bravo");
+            expect(scroller().scrollTop).toBe(scrolled);
+        } finally {
+            layout.mockRestore();
+        }
+    });
+}
+
+test("a section from the map is scrolled to once the quests are there, a row of the list never", () => {
+    const store = makeStore();
+    Object.assign(hooks, { questsStatus: "loading", quests: [] });
+    const page = () => (
+        <Provider store={store}>
+            <QuestsPage fromMap="q-alpha" />
+        </Provider>
+    );
+    const { rerender } = render(page());
+    const layout = lowList(400);
+    try {
+        Object.assign(hooks, { questsStatus: "succeeded", quests: TASKS });
+        rerender(page());
+        expect(scroller().scrollTop).toBe(100);
+        scroller().scrollTop = 300;
+        fireEvent.click(rowHeader("Bravo"));
+        expect(chosen()).toEqual({ id: "q-bravo" });
+        chooseInGraph("gate:1");
+        chooseInGraph(null);
+        act(() => void store.dispatch(questMarked({ questId: "q-alpha", state: "turnedIn", at: Date.now() })));
+        expect(scroller().scrollTop).toBe(300);
+    } finally {
+        layout.mockRestore();
+    }
 });

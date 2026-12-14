@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import useMapsData from "../../features/maps/index.js";
@@ -19,6 +19,9 @@ import {
     questTracked,
 } from "../tracker/trackerSlice";
 import { questViewChanged } from "../views/viewsSlice";
+import GraphPanel from "./graph/GraphPanel";
+import { graphMemory } from "./graph/graph-memory";
+import type { Choice } from "./graph/types";
 import { GROUP_NOUN, QUEST_NOUN } from "./quest-text";
 import { questFilterOptions, questSections, validQuestView } from "./quest-list";
 import { mapIndex } from "./quest-maps";
@@ -32,6 +35,28 @@ type Props = {
     fromMap?: string;
     onShowPins?: (mapKeys: string[], objectiveId: string) => void;
 };
+
+// The quest in the section on top of the list. `nth` grows with every click, so that another click on
+// the same quest opens its row again.
+type TopQuest = { questId: string; from: "map" | "graph"; nth: number };
+
+const onTop = (questId: string, from: TopQuest["from"]) => (last: TopQuest | null) => ({
+    questId,
+    from,
+    nth: (last?.nth ?? 0) + 1,
+});
+
+const OUTLINE = 2; // the chosen row's, around it
+
+// To the top of the list, where the filters are. Where they leave too little room for the section,
+// on until all of it shows, but not past its header.
+function scrollToSection(scroller: HTMLElement, section: HTMLElement) {
+    scroller.scrollTop = 0;
+    const view = scroller.getBoundingClientRect();
+    const { top, bottom } = section.getBoundingClientRect();
+    const hidden = bottom + OUTLINE - view.bottom;
+    if (hidden > 0) scroller.scrollTop = Math.min(hidden, top - view.top);
+}
 
 export default function QuestsPage({ fromMap, onShowPins }: Props = {}) {
     const dispatch = useDispatch<DesktopDispatch>();
@@ -47,6 +72,23 @@ export default function QuestsPage({ fromMap, onShowPins }: Props = {}) {
     const [managing, setManaging] = useState(false);
     const [editing, setEditing] = useState<LabelEdit | null>(null);
     const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+    // The quest or gate chosen in the graph: the same object for as long as it is the same choice.
+    const [choice, setChoice] = useState<Choice | null>(graphMemory.choice);
+    const [top, setTop] = useState<TopQuest | null>(null);
+
+    const [lastFromMap, setLastFromMap] = useState<string | undefined>(undefined);
+    if (fromMap !== lastFromMap) {
+        setLastFromMap(fromMap);
+        if (fromMap === undefined) {
+            setTop((last) => (last?.from === "map" ? null : last));
+        } else {
+            setChoice({ id: fromMap });
+            setTop(onTop(fromMap, "map"));
+        }
+    }
+    useEffect(() => {
+        graphMemory.choice = choice;
+    }, [choice]);
 
     // Without maps the quests still list (their map sections read "Unknown map"), so once the maps
     // failed the page doesn't wait for them, not even while they are tried again. Their first fetch
@@ -85,7 +127,7 @@ export default function QuestsPage({ fromMap, onShowPins }: Props = {}) {
     );
     const pinMaps = useMemo(() => buildPinMaps(maps ?? []), [maps]);
     const byId = useMemo(() => new Map(quests.map((quest) => [quest.id, quest])), [quests]);
-    const fromQuest = ready && fromMap !== undefined ? byId.get(fromMap) : undefined;
+    const topQuest = ready && top ? byId.get(top.questId) : undefined;
     const tracked = useMemo(() => new Set(data.tracked), [data.tracked]);
     const collapsed = useMemo(() => new Set(savedView.collapsed), [savedView.collapsed]);
 
@@ -134,119 +176,152 @@ export default function QuestsPage({ fromMap, onShowPins }: Props = {}) {
         }
     }, [data.tracked, scroller]);
 
+    const openedRow = useCallback((questId: string) => setChoice({ id: questId }), []);
+    const chooseInGraph = useCallback(
+        (id: string | null) => {
+            setChoice(id === null ? null : { id });
+            if (id === null) {
+                setTop((last) => (last?.from === "graph" ? null : last));
+            } else if (byId.has(id)) {
+                setTop(onTop(id, "graph"));
+            }
+            // Else it is a gate, which has no row.
+        },
+        [byId],
+    );
+    const topSectionRef = useRef<HTMLDivElement>(null);
+    const hasTopSection = topQuest !== undefined;
+    useLayoutEffect(() => {
+        if (scroller && top && hasTopSection && topSectionRef.current) {
+            scrollToSection(scroller, topSectionRef.current);
+        }
+    }, [top, hasTopSection, scroller]);
+
+    const questRow = (quest: PageQuest, startOpen = false) => {
+        const status = trackerView.statuses.get(quest.id);
+        return (
+            <QuestRow
+                quest={quest}
+                state={status?.state}
+                source={status?.source}
+                mark={data.marks[quest.id]?.state}
+                pinOverride={data.pinOverrides[quest.id]}
+                tracked={tracked.has(quest.id)}
+                labels={data.groups.labels}
+                labelIds={data.groups.assigned[quest.id]}
+                onTrack={trackQuest}
+                onEdit={setEditing}
+                startOpen={startOpen}
+                chosen={choice?.id === quest.id}
+                onOpen={openedRow}
+                pinMaps={pinMaps}
+                onShowPins={onShowPins}
+            />
+        );
+    };
+
     const noHistory = data.events.length === 0 && Object.keys(data.marks).length === 0 && data.imported === null;
 
     return (
-        <div ref={setScroller} className="desktop-quests">
-            {noHistory && (
-                <div className="desktop-quests-hint">
-                    No quest history yet. Play with the app open, or import Quest Viewer progress in Settings.
-                </div>
-            )}
-            {state !== "ready" && (
-                <div className="desktop-quests-hint">
-                    {state === "failed" ? "Could not load quests." : "Loading quests…"}
-                </div>
-            )}
+        <div className="desktop-quests-page">
             {ready && (
-                <QuestFilters
-                    view={view}
-                    maps={options.maps}
-                    traders={options.traders}
-                    groups={data.groups}
-                    search={search}
-                    onView={onView}
-                    onSearch={setSearch}
-                    onManage={() => setManaging(true)}
+                <GraphPanel
+                    quests={quests}
+                    faction={data.faction}
+                    states={trackerView.statuses}
+                    tracked={tracked}
+                    choice={choice}
+                    onChoose={chooseInGraph}
                 />
             )}
-            {ready && sections.length === 0 && !fromQuest && (
-                <div className="desktop-quests-hint">No quests match.</div>
-            )}
-            {fromQuest && (
-                // Always open, so it never touches the saved collapsed list.
-                <Section key="from-map" title="From the map" count="1" collapsed={false} locked onToggle={() => {}}>
-                    <LazyRow key={fromQuest.id} root={scroller} mounted>
-                        <QuestRow
-                            quest={fromQuest}
-                            state={trackerView.statuses.get(fromQuest.id)?.state}
-                            source={trackerView.statuses.get(fromQuest.id)?.source}
-                            mark={data.marks[fromQuest.id]?.state}
-                            pinOverride={data.pinOverrides[fromQuest.id]}
-                            tracked={tracked.has(fromQuest.id)}
-                            labels={data.groups.labels}
-                            labelIds={data.groups.assigned[fromQuest.id]}
-                            onTrack={trackQuest}
-                            onEdit={setEditing}
-                            startOpen
-                            pinMaps={pinMaps}
-                            onShowPins={onShowPins}
-                        />
-                    </LazyRow>
-                </Section>
-            )}
-            {sections.map((section) => (
-                <Section
-                    key={section.key}
-                    title={section.title}
-                    count={String(section.questIds.length)}
-                    collapsed={collapsed.has(section.key)}
-                    locked={searching}
-                    onToggle={() => toggleSection(section.key)}
-                >
-                    {section.questIds.map((questId) => {
-                        const quest = byId.get(questId) as PageQuest;
-                        const status = trackerView.statuses.get(questId);
-                        return (
+            <div ref={setScroller} className="desktop-quests">
+                {noHistory && (
+                    <div className="desktop-quests-hint">
+                        No quest history yet. Play with the app open, or import Quest Viewer progress in Settings.
+                    </div>
+                )}
+                {state !== "ready" && (
+                    <div className="desktop-quests-hint">
+                        {state === "failed" ? "Could not load quests." : "Loading quests…"}
+                    </div>
+                )}
+                {ready && (
+                    <QuestFilters
+                        view={view}
+                        maps={options.maps}
+                        traders={options.traders}
+                        groups={data.groups}
+                        search={search}
+                        onView={onView}
+                        onSearch={setSearch}
+                        onManage={() => setManaging(true)}
+                    />
+                )}
+                {ready && sections.length === 0 && !topQuest && (
+                    <div className="desktop-quests-hint">No quests match.</div>
+                )}
+                {topQuest && top && (
+                    // Always open, so it never touches the saved collapsed list.
+                    <div ref={topSectionRef}>
+                        <Section
+                            title={top.from === "map" ? "From the map" : "From the graph"}
+                            count="1"
+                            collapsed={false}
+                            locked
+                            onToggle={() => {}}
+                        >
+                            <LazyRow key={top.nth} root={scroller} mounted>
+                                {questRow(topQuest, true)}
+                            </LazyRow>
+                        </Section>
+                    </div>
+                )}
+                {sections.map((section) => (
+                    <Section
+                        key={section.key}
+                        title={section.title}
+                        count={String(section.questIds.length)}
+                        collapsed={collapsed.has(section.key)}
+                        locked={searching}
+                        onToggle={() => toggleSection(section.key)}
+                    >
+                        {section.questIds.map((questId) => (
                             <LazyRow
                                 key={`${section.key}:${questId}`}
                                 root={scroller}
                                 // Mounted with its real height, so the page can make up for it exactly.
                                 mounted={section.key === "tracked" && questId === lastStarred}
                             >
-                                <QuestRow
-                                    quest={quest}
-                                    state={status?.state}
-                                    source={status?.source}
-                                    mark={data.marks[questId]?.state}
-                                    pinOverride={data.pinOverrides[questId]}
-                                    tracked={tracked.has(questId)}
-                                    labels={data.groups.labels}
-                                    labelIds={data.groups.assigned[questId]}
-                                    onTrack={trackQuest}
-                                    onEdit={setEditing}
-                                    pinMaps={pinMaps}
-                                    onShowPins={onShowPins}
-                                />
+                                {questRow(byId.get(questId) as PageQuest)}
                             </LazyRow>
-                        );
-                    })}
-                </Section>
-            ))}
-            <LabelPicker
-                set={data.groups}
-                noun={GROUP_NOUN}
-                edit={editing}
-                onToggle={toggleGroupOf}
-                onCreate={createGroupFor}
-                onClose={closePicker}
-            />
-            {managing && (
-                <ManageLabelsDialog
+                        ))}
+                    </Section>
+                ))}
+                <LabelPicker
                     set={data.groups}
-                    title="Manage groups"
                     noun={GROUP_NOUN}
-                    targets={QUEST_NOUN}
-                    onCreate={(name) => dispatch(questGroupCreated({ id: crypto.randomUUID(), name }))}
-                    onRename={(id, name) => dispatch(questGroupRenamed({ id, name }))}
-                    onDelete={(id) => {
-                        dispatch(questGroupDeleted(id));
-                        // Its section key would otherwise stay in the saved view for good.
-                        onView({ collapsed: savedView.collapsed.filter((key) => key !== `group:${id}`) });
-                    }}
-                    onClose={() => setManaging(false)}
+                    edit={editing}
+                    onToggle={toggleGroupOf}
+                    onCreate={createGroupFor}
+                    onClose={closePicker}
                 />
-            )}
+                {managing && (
+                    <ManageLabelsDialog
+                        set={data.groups}
+                        title="Manage groups"
+                        noun={GROUP_NOUN}
+                        targets={QUEST_NOUN}
+                        onCreate={(name) => dispatch(questGroupCreated({ id: crypto.randomUUID(), name }))}
+                        onRename={(id, name) => dispatch(questGroupRenamed({ id, name }))}
+                        onDelete={(id) => {
+                            dispatch(questGroupDeleted(id));
+                            // Its section key would otherwise stay in the saved view for good.
+                            onView({ collapsed: savedView.collapsed.filter((key) => key !== `group:${id}`) });
+                        }}
+                        onClose={() => setManaging(false)}
+                    />
+                )}
+            </div>
         </div>
     );
 }

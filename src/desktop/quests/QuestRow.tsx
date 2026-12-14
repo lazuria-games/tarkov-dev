@@ -12,14 +12,11 @@ import type { Label } from "../labels/types";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { objectiveTicked, pinOverrideSet, questMarked } from "../tracker/trackerSlice";
 import { MANUAL_STATES, type ManualState, type PinOverride, type QuestState, type StateSource } from "../tracker/types";
+import type { GraphQuest } from "./graph/types";
 import { pinTargets, type PinMaps, type PinObjective } from "./quest-pins";
 import { GROUP_NOUN, STATE_LABELS } from "./quest-text";
 
-export type PageQuest = {
-    id: string;
-    name: string;
-    factionName: string;
-    trader: { id: string; name?: string };
+export type PageQuest = GraphQuest & {
     wikiLink?: string;
     map?: { id: string } | null;
     objectives: ({ description: string; optional: boolean; type: string; maps?: { id: string }[] } & PinObjective)[];
@@ -149,6 +146,10 @@ type Props = {
     onEdit: (edit: LabelEdit) => void;
     // Opens the row from the start.
     startOpen?: boolean;
+    // The quest chosen in the graph: its rows have an outline.
+    chosen?: boolean;
+    // The player opened the row. Closing it or starting open doesn't count.
+    onOpen?: (questId: string) => void;
     pinMaps: PinMaps;
     // Without it the objectives have no 📍 buttons.
     onShowPins?: (mapKeys: string[], objectiveId: string) => void;
@@ -167,6 +168,8 @@ function QuestRow({
     onTrack,
     onEdit,
     startOpen,
+    chosen,
+    onOpen,
     pinMaps,
     onShowPins,
 }: Props) {
@@ -174,7 +177,15 @@ function QuestRow({
     const questId = quest.id;
 
     return (
-        <Accordion disableGutters defaultExpanded={startOpen} slotProps={{ transition: { unmountOnExit: true } }}>
+        <Accordion
+            className={chosen ? "desktop-quest-chosen" : undefined}
+            disableGutters
+            defaultExpanded={startOpen}
+            onChange={(_event, open) => {
+                if (open) onOpen?.(questId);
+            }}
+            slotProps={{ transition: { unmountOnExit: true } }}
+        >
             {/* A div: the star and the group button inside it are real buttons, and buttons can't nest. */}
             <AccordionSummary component="div">
                 <div className="desktop-quest-summary">
@@ -284,6 +295,8 @@ const sameProps = (a: Props, b: Props) =>
     a.onTrack === b.onTrack &&
     a.onEdit === b.onEdit &&
     a.startOpen === b.startOpen &&
+    a.chosen === b.chosen &&
+    a.onOpen === b.onOpen &&
     a.pinMaps === b.pinMaps &&
     a.onShowPins === b.onShowPins &&
     sameQuest(a.quest, b.quest);
