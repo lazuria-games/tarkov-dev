@@ -82,7 +82,7 @@ function FakeMap({ companion }: { companion: Companion }) {
         const layers = document.createElement("div");
         layers.innerHTML = '<input type="checkbox" aria-label="Extracts">';
         element.append(layers);
-        map.layerControl = { getContainer: () => layers };
+        map.layerControl = { getContainer: () => layers } as unknown as L.GroupedLayers;
         mapRef.current = map;
         Object.assign(page, { map, layers });
         return () => {

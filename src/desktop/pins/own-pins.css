@@ -1,0 +1,22 @@
+/* A pin of the player's own: its icon in a ring of its color, which tells it from the map's pins. */
+.desktop-own-pin {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    background-color: #141412;
+    border: 3px solid;
+    border-radius: 50%;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.9);
+}
+
+/* Leaflet gives every svg and image of the map sizes of its own. */
+.desktop-own-pin svg,
+.desktop-own-pin img {
+    width: 20px !important;
+    height: 20px !important;
+    object-fit: contain;
+}
