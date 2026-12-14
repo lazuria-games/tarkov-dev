@@ -1,6 +1,6 @@
 # Desktop companion, round 2: design
 
-Date: 2026-12-12 · Status: roadmap and Stages 1 to 3 approved by the player 2026-12-12, Stage 4 on 2026-12-13; Stage 5 waits for approval · Branch `feat/desktop-companion`
+Date: 2026-12-12 · Status: roadmap and Stages 1 to 3 approved by the player 2026-12-12, Stage 4 on 2026-12-13; Stage 5 approved 2026-12-13 · Branch `feat/desktop-companion`
 
 Builds on `2026-12-11-desktop-companion-design.md`. Its goals, non-goals and anti-goals still hold.
 
@@ -485,7 +485,7 @@ quests it opens. With gates, about 90 of a faction's quests have no line; they s
 
 ## Stage 5: own pins and drawings
 
-Status: option A chosen by the player 2026-12-13; this text waits for approval. Mockups over the real map:
+Status: option A chosen and this text approved by the player 2026-12-13. Mockups over the real map:
 `2026-12-13-own-pins-mockup-edit.png` and `2026-12-13-own-pins-mockup-saved.png`.
 
 ### Goals
