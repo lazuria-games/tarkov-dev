@@ -374,7 +374,8 @@ All of them are used by the app alone and must not end up in the website's build
 
 ## Stage 4: quest graph
 
-Status: approved by the player 2026-12-13. Mockup with the real quests and an invented progress: `2026-12-13-quest-graph-mockup.png`.
+Status: approved by the player and built 2026-12-13. Mockup with the real quests and an invented progress:
+`2026-12-13-quest-graph-mockup.png`.
 
 ### Goals
 
@@ -450,7 +451,7 @@ quests it opens. With gates, about 90 of a faction's quests have no line; they s
 - **From the list:** opening a quest's row moves the graph to it. Stars, labels and other controls in the row don't, nor does closing it.
   If the graph is closed it stays closed, and shows that quest when opened.
 - **From the graph:** the quest appears open and outlined in a section on top of the list, "From the graph", and the list scrolls to the
-  top. This works as "From the map" does, so a filter never hides it. There is one such section: the latest click wins.
+  top, or further when the section doesn't fit below the filters. This works as "From the map" does, so a filter never hides it. There is one such section: the latest click wins.
 - **From the map:** a quest's name clicked in a pin's popup also moves the graph.
 - **In the graph** the quest gets a white border. Everything it needs, back to the start, and everything it leads to stays bright with its
   lines; the rest is dimmed.
@@ -458,7 +459,7 @@ quests it opens. With gates, about 90 of a faction's quests have no line; they s
   that size. It glides there in a third of a second, or jumps if Windows is set to show no animations.
 - **Show all** clears the choice and shows every quest. A click on an empty spot clears the choice and leaves the camera. Both take the
   "From the graph" section away.
-- Drag to move, wheel to zoom, or − and +.
+- Drag to move, wheel to zoom, or − and +. The second click of a double click does nothing.
 
 ### How it fits
 

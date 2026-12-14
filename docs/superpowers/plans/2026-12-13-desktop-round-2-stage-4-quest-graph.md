@@ -1,6 +1,6 @@
 # Desktop Round 2, Stage 4: Quest Graph Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** A graph of every quest above the quest list, linked both ways with it: a click in either shows the quest in the other.
 
@@ -113,7 +113,7 @@ Values: band order and colors: Prapor `54cb50c76803fa8b248b4571` `#d0643f`, Ther
 States, near / far: locked `#1c1c1b` / `#3a3936`, available `#1d2a33` / `#5fa8d8`, accepted `#3a3816` / `#e5e200`, readyToTurnIn `#4a3a10` / `#ffa62b`, turnedIn `#24301f` / `#4f7040`, failed `#3a2019` / `#c2562f`.
 Gate levels: the 27 pairs of `Quest Flowchart/data/counters.json`, with a comment saying they come from the official wiki on 2026-12-03 and that a missing one only leaves the level out of the gate's name.
 
-- [ ] **Step 1: Failing tests** in `viewsSlice.test.ts`:
+- [x] **Step 1: Failing tests** in `viewsSlice.test.ts`:
 
 ```ts
 test("the graph's view is saved beside the others", () => {
@@ -129,7 +129,7 @@ test("a missing or malformed graph view gives the default", () => {
 });
 ```
 
-- [ ] **Step 2:** run them: FAIL. **Step 3:** write the files; a height below 160 gives the default. `pnpm add -D` or `pnpm add`, as `react-markdown` is listed. **Step 4:** all checks pass. **Step 5:** commit `feat(desktop): types, colors and saved view of the quest graph`.
+- [x] **Step 2:** run them: FAIL. **Step 3:** write the files; a height below 160 gives the default. `pnpm add -D` or `pnpm add`, as `react-markdown` is listed. **Step 4:** all checks pass. **Step 5:** commit `feat(desktop): types, colors and saved view of the quest graph`.
 
 ### Task 2: From quests to a picture's plan
 
@@ -167,11 +167,11 @@ export function useQuestGraph(quests: GraphQuest[], faction: Faction): { graph: 
 - `nearNodes`: up to `steps` links back and up to `steps` forward.
 - `cameraFor`: the box around the points plus a box's size and 20 px each side; zoom that fits it, at most 1, centered on it. Below 0.7: zoom 0.7 centered on `chosen`.
 
-- [ ] **Step 1: Failing tests.** `quest-graph.test.ts`: `links say what they ask for` (the five status lists), `quests of the other faction stay out, with their links`, `one gate per counter and number` (two quests with value 3 share one, a third with 5 gets another; labels and titles above, with and without a known counter), `what has no line is listed`, `bands follow the game's order, unknown traders last`.
+- [x] **Step 1: Failing tests.** `quest-graph.test.ts`: `links say what they ask for` (the five status lists), `quests of the other faction stay out, with their links`, `one gate per counter and number` (two quests with value 3 share one, a third with 5 gets another; labels and titles above, with and without a known counter), `what has no line is listed`, `bands follow the game's order, unknown traders last`.
   `graph-layout.test.ts`: `a quest is to the right of all it needs`, `nothing overlaps` (a generated graph of 500 quests over 11 traders: every pair at least a box apart, each node inside its band, no column over 4 high), `a trader's gates stand in order`, `a circle of requirements still gives every quest one place`.
   `graph-focus.test.ts`: `a quest lights all before and after it`, `a gate lights only what it opens`, `two steps each way`, `the camera fits what is near`, `the camera stays readable and centers on the quest`.
   `use-quest-graph.test.tsx`: `the same quests give the same graph object` (render again with copied quests: `toBe`), `another faction gives another`.
-- [ ] **Step 2:** run them: FAIL. **Step 3:** implement. `useQuestGraph` keeps the last graph and compares the new one by its JSON; the layout is worked out only for a new graph. **Step 4:** own tests, tsc and eslint pass. **Step 5:** the controller runs `buildQuestGraph` and `layoutGraph` over today's `json.tarkov.dev/pve/tasks` in a throwaway test: the counts under Facts, under 100 ms. Commit `feat(desktop): work out the quest graph and its layout`.
+- [x] **Step 2:** run them: FAIL. **Step 3:** implement. `useQuestGraph` keeps the last graph and compares the new one by its JSON; the layout is worked out only for a new graph. **Step 4:** own tests, tsc and eslint pass. **Step 5:** the controller runs `buildQuestGraph` and `layoutGraph` over today's `json.tarkov.dev/pve/tasks` in a throwaway test: the counts under Facts, under 100 ms. Commit `feat(desktop): work out the quest graph and its layout`.
 
 ### Task 3: Drawing it
 
@@ -198,7 +198,7 @@ export function forgetGraph(): void; // for tests
 ```
 
 **Behaviour**
-- cytoscape with the `preset` layout, no grabbing, selecting or box selecting; zoom 0.03 to 2. Boxes 196 × 44, border 2 px in the trader's color, fill by state, name wrapped in two lines, `★ ` and `✓ ` before it. Gates: hexagon 120 × 38, dashed border. Lines `taxi`, horizontal, with a triangle; `accept` dotted, `fail` red `#d8594a` and dashed, `gate` `#b8963a`. Names hide under about 7 px. Under zoom 0.4 the fills change to the `far` colors.
+- cytoscape with the `preset` layout, no grabbing, selecting or box selecting; zoom 0.03 to 2. Boxes 196 × 44, border 2 px in the trader's color, fill by state, name wrapped in two lines, `★ ` and `✓ ` before it. Gates: hexagon 120 × 38, dashed border. Lines in an S from right edge to left edge, as in the mockup, with a triangle; `accept` dotted, `fail` red `#d8594a` and dashed, `gate` `#b8963a`. Names hide under about 7 px. Under zoom 0.4 the fills change to the `far` colors.
 - Bands are drawn behind the boxes and take no clicks. Trader names are HTML on top: at the left edge of their band or of the view, whichever is further right, and never outside the view while the band is in it. They take no clicks.
 - Choosing: the chosen box gets a 5 px white border; what isn't lit goes to 12% opacity; lit lines are brighter and thicker. The camera glides to `cameraFor` of the near nodes (two steps; for a gate, the gate and its quests).
 - Opening: the remembered camera if its `choice` is the current one; else the chosen quest, without gliding; else everything with a 10 px margin. While everything shows and the player hasn't moved, a new size fits everything again. The camera is remembered when the component goes away.
@@ -206,8 +206,8 @@ export function forgetGraph(): void; // for tests
 - Tooltip near the pointer, inside the view: full name, `Skier · Accepted`, then `Also needs:` and the `needs`, one per line. Gates show their title. Gone when the view moves or the pointer leaves.
 - The container has `role="img"` and `aria-label="Quest graph. The list below has the same quests."`.
 
-- [ ] **Step 1: Failing tests**, with `rs.mock("cytoscape")` giving the real one in headless mode with styles, kept in a variable so the tests can look at it: `draws every quest, gate and link`, `a click on a quest and on a gate chooses it, one on an empty spot chooses nothing`, `choosing lights the chain and dims the rest`, `an unknown choice leaves the picture alone`, `choosing the same quest again moves the camera back`, `new states and stars keep the camera` (and the cytoscape instance is the same), `coming back finds the same camera`, `a choice made meanwhile wins over the remembered camera`, `showAll shows everything`, `pointing at a quest tells what else it needs`, `far away the bright colors show`.
-- [ ] **Step 2:** run them: FAIL. **Step 3:** implement. **Step 4:** own tests, tsc and eslint pass. **Step 5:** controller commits `feat(desktop): draw the quest graph`.
+- [x] **Step 1: Failing tests**, with `rs.mock("cytoscape")` giving the real one in headless mode with styles, kept in a variable so the tests can look at it: `draws every quest, gate and link`, `a click on a quest and on a gate chooses it, one on an empty spot chooses nothing`, `choosing lights the chain and dims the rest`, `an unknown choice leaves the picture alone`, `choosing the same quest again moves the camera back`, `new states and stars keep the camera` (and the cytoscape instance is the same), `coming back finds the same camera`, `a choice made meanwhile wins over the remembered camera`, `showAll shows everything`, `pointing at a quest tells what else it needs`, `far away the bright colors show`.
+- [x] **Step 2:** run them: FAIL. **Step 3:** implement. **Step 4:** own tests, tsc and eslint pass. **Step 5:** controller commits `feat(desktop): draw the quest graph`.
 
 ### Task 4: The panel around it
 
@@ -234,8 +234,8 @@ export default function GraphPanel(props: Props): ReactNode;
 - The graph's area is a flex item of the saved height that may shrink to 160 px, so a small window needs no extra code.
 - While loading: an empty area of the same height. A failure in loading or drawing: "The quest graph stopped working: <reason> The list still works.", tried again when the panel is opened again.
 
-- [ ] **Step 1: Failing tests** (GraphCanvas mocked): `closing and opening is saved, and a closed graph isn't loaded`, `Show all clears the choice`, `dragging saves the height once, on release`, `dragging leaves room for the list`, `the arrow keys change the height`, `a graph that fails leaves a message`, `the legend names every state`.
-- [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** own tests, tsc, eslint, stylelint pass. **Step 5:** controller commits `feat(desktop): panel of the quest graph`.
+- [x] **Step 1: Failing tests** (GraphCanvas mocked): `closing and opening is saved, and a closed graph isn't loaded`, `Show all clears the choice`, `dragging saves the height once, on release`, `dragging leaves room for the list`, `the arrow keys change the height`, `a graph that fails leaves a message`, `the legend names every state`.
+- [x] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** own tests, tsc, eslint, stylelint pass. **Step 5:** controller commits `feat(desktop): panel of the quest graph`.
 
 ### Task 5: Graph and list together
 
@@ -253,12 +253,12 @@ export default function GraphPanel(props: Props): ReactNode;
 - The top section works as "From the map" does today: always open, never in the saved collapsed list, left out if the quest is unknown. After a visit to another tab the graph's choice is back; the section isn't.
 - The chosen quest's rows get the class `desktop-quest-chosen`, a 2 px white outline that isn't cut off.
 
-- [ ] **Step 1: Failing tests**, `GraphPanel` mocked to record its props: `opening a row chooses it in the graph, closing it doesn't`, `the star, the wiki button and the menus don't choose`, `a quest clicked in the graph comes first, open and outlined, whatever the filters`, `clicking the same quest in the graph opens its row again`, `a gate leaves the list alone`, `an empty spot takes the graph's section away but not the map's`, `a quest from the map is chosen in the graph too`, `choosing renders only the rows whose outline changes`, `the choice survives a visit to another tab`, `without quests there is no graph`.
-- [ ] **Step 2:** FAIL. **Step 3:** implement; `onOpen` is stable between renders and part of the row's comparison. **Step 4:** own tests, tsc, eslint, stylelint pass. **Step 5:** controller commits `feat(desktop): the quest graph and the list show each other's quests`.
+- [x] **Step 1: Failing tests**, `GraphPanel` mocked to record its props: `opening a row chooses it in the graph, closing it doesn't`, `the star, the wiki button and the menus don't choose`, `a quest clicked in the graph comes first, open and outlined, whatever the filters`, `clicking the same quest in the graph opens its row again`, `a gate leaves the list alone`, `an empty spot takes the graph's section away but not the map's`, `a quest from the map is chosen in the graph too`, `choosing renders only the rows whose outline changes`, `the choice survives a visit to another tab`, `without quests there is no graph`.
+- [x] **Step 2:** FAIL. **Step 3:** implement; `onOpen` is stable between renders and part of the row's comparison. **Step 4:** own tests, tsc, eslint, stylelint pass. **Step 5:** controller commits `feat(desktop): the quest graph and the list show each other's quests`.
 
 ### Task 6: In the real window, then finish (controller)
 
-- [ ] Build the probe app (own identifier, private data), copy a progress with marks into its folder, and check with screenshots: the whole graph on opening, against the mockup; a click on a quest in the list, in the graph and from a pin's popup; a gate; an empty spot; Show all; wheel, drag, − and +; tooltip at the edges; dragging the handle; a window of 800 × 600; going to the map and back; closing and opening; a restart.
-- [ ] Time it: tab opened to list shown, with and without the graph; graph painted within 0.5 s after the list; first glide after a start without a freeze; memory with the graph open.
-- [ ] `grep` the website's build for `cytoscape`: none. Outside `src/desktop` and `docs` only `package.json` and `pnpm-lock.yaml` differ.
-- [ ] Update the design with what changed, run every check, whole-stage review, one fix wave, push.
+- [x] Build the probe app (own identifier, private data), copy a progress with marks into its folder, and check with screenshots: the whole graph on opening, against the mockup; a click on a quest in the list, in the graph and from a pin's popup; a gate; an empty spot; Show all; wheel, drag, − and +; tooltip at the edges; dragging the handle; a window of 800 × 600; going to the map and back; closing and opening; a restart.
+- [x] Time it: tab opened to list shown, with and without the graph; graph painted within 0.5 s after the list; first glide after a start without a freeze; memory with the graph open.
+- [x] `grep` the website's build for `cytoscape`: none. Outside `src/desktop` and `docs` only `package.json` and `pnpm-lock.yaml` differ.
+- [x] Update the design with what changed, run every check, whole-stage review, one fix wave, push.
