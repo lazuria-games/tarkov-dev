@@ -115,16 +115,31 @@ function closePopup(map: L.Map): boolean {
     return true;
 }
 
+// What keeps a key for itself. After a choice in the form the focus stays on it, and the drawing goes on.
+const KEEPS: Record<string, string> = {
+    Backspace: 'select, textarea, input:not([type="range"], [type="color"], [type="checkbox"])',
+    Enter: 'select, textarea, button, input:not([type="range"])',
+};
+
+// Leaves the map's own search or coordinates, if the focus is there.
+function leaveMapField(map: L.Map, target: Element | null): boolean {
+    const field = target?.closest<HTMLElement>("input, textarea");
+    if (!field || !map.getContainer().contains(field)) return false;
+    field.blur();
+    return true;
+}
+
 // `onKey` says whether it used the key. Returns a function that stops listening.
 function listenToKeys(map: L.Map, onKey: (key: string) => boolean): () => void {
     const listener = (event: KeyboardEvent) => {
         const target = event.target instanceof Element ? event.target : null;
         if (event.defaultPrevented || target?.closest('[role="dialog"]')) return;
-        if (event.key !== "Escape" && target?.closest("input, select, textarea, button")) return;
+        if (KEEPS[event.key] && target?.closest(KEEPS[event.key])) return;
         // Esc held down would give up the drawing and then the whole edit.
         if (event.repeat && event.key !== "Backspace") return;
         // An open popup is what Esc is for, wherever the focus is.
-        if ((event.key === "Escape" && closePopup(map)) || onKey(event.key)) event.preventDefault();
+        const usedByMap = event.key === "Escape" && (closePopup(map) || leaveMapField(map, target));
+        if (usedByMap || onKey(event.key)) event.preventDefault();
     };
     // Not on the document: there Leaflet's listener may come first, and it uses up every Esc once the
     // map has had a popup, open or not.

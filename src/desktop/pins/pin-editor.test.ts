@@ -196,7 +196,7 @@ test("Esc gives the drawing up and keeps the edit, also when held down", () => {
 test("keys typed in a field don't reach the drawing", () => {
     const { last, reports } = edit(drawLine());
     click(at(10, 5));
-    for (const tag of ["input", "select", "textarea", "button"]) {
+    for (const tag of ["input", "select", "textarea"]) {
         const field = document.createElement(tag);
         document.body.append(field);
         expect(key("Backspace", field).defaultPrevented).toBe(false);
@@ -205,6 +205,41 @@ test("keys typed in a field don't reach the drawing", () => {
     expect(reports).toHaveLength(1);
     key("Escape", document.querySelector("input")!);
     expect(last().drawing).toBeNull();
+});
+
+test("after a choice in the form, Backspace and Enter still work on the drawing", () => {
+    const { last, reports } = edit(drawLine());
+    for (const x of [10, 20, 30, 40, 50]) click(at(x, 5));
+    const field = (tag: string, type?: string) => {
+        const element = document.createElement(tag);
+        if (type) element.setAttribute("type", type);
+        document.body.append(element);
+        return element;
+    };
+    const choices = [field("button"), field("input", "range"), field("input", "color"), field("input", "checkbox")];
+    for (const choice of choices) expect(key("Backspace", choice).defaultPrevented).toBe(true);
+    expect(last().drawing?.points).toEqual([at(10, 5)]);
+    // Enter is for the button that has the focus; a slider has no use for it.
+    const before = reports.length;
+    expect(key("Enter", choices[0]).defaultPrevented).toBe(false);
+    expect(reports).toHaveLength(before);
+    expect(key("Enter", choices[1]).defaultPrevented).toBe(true);
+    expect(last().drawing).toBeNull();
+    expect(pointsOf(last())).toEqual([at(10, 5)]);
+});
+
+test("Esc in one of the map's own fields only leaves the field", () => {
+    const { reports, onCancel } = edit(drawLine());
+    const search = document.createElement("input");
+    container().append(search);
+    search.focus();
+    expect(key("Escape", search).defaultPrevented).toBe(true);
+    expect(document.activeElement).not.toBe(search);
+    expect(reports).toEqual([]);
+    expect(onCancel).not.toHaveBeenCalled();
+    key("Escape");
+    key("Escape");
+    expect(onCancel).toHaveBeenCalledTimes(1);
 });
 
 test("keys in a dialog are left alone", () => {

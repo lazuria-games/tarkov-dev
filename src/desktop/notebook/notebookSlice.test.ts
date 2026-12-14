@@ -1,5 +1,7 @@
 import { expect, test } from "@rstest/core";
 
+import { pinSaved } from "../pins/pinsSlice";
+import { defaultLook } from "../pins/types";
 import {
     failureForgotten,
     notebookLoaded,
@@ -183,4 +185,22 @@ test("drops damaged notes and photos one by one", () => {
 test("a photo without a name or a date is still the player's photo", () => {
     const raw = { ...photo(1), placeName: undefined, addedAt: "yesterday" };
     expect(sanitizeNotebook({}, [raw]).photos).toEqual([{ ...photo(1), placeName: "", addedAt: 0 }]);
+});
+
+test("photos of an own pin follow its name, the one that waits for Undo too", () => {
+    const onPin = (n: number, pinId: string): Photo => ({
+        ...photo(n),
+        place: { kind: "ownPin", pinId, map: "customs" },
+        placeName: "Pin",
+    });
+    const before = notebookReducer(
+        withPhotos(onPin(1, "a"), onPin(2, "b"), onPin(3, "a"), photo(4)),
+        photoRemoved(id(3)),
+    );
+    const pin = { id: "a", map: "customs", name: "Marked room", spot: { x: 0, z: 0 }, floor: null, ...defaultLook };
+    const after = notebookReducer(before, pinSaved(pin));
+    expect(after.data.photos.map((entry) => entry.placeName)).toEqual(["Marked room", "Pin", "Debut"]);
+    expect(after.removed?.placeName).toBe("Marked room");
+    // A pin saved without a new name leaves the notebook as it is.
+    expect(notebookReducer(after, pinSaved({ ...pin, color: "#ffffff" }))).toBe(after);
 });

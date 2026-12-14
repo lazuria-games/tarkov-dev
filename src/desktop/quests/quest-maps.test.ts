@@ -1,6 +1,6 @@
 import { expect, test } from "@rstest/core";
 
-import { mapIndex, questMaps } from "./quest-maps";
+import { baseMapKey, mapIndex, questMaps } from "./quest-maps";
 
 const index = mapIndex([
     { id: "m-customs", name: "Customs", normalizedName: "customs" },
@@ -33,6 +33,10 @@ test("variants count as their base map", () => {
 
 test("a variant whose base map is missing keeps its own key", () => {
     expect(questMaps({ objectives: [on("m-orphan")] }, index)).toEqual([{ key: "the-lab-dark", name: "Orphan Night" }]);
+});
+
+test("a key that is no map stays as it is", () => {
+    expect(baseMapKey("constructor")).toBe("constructor");
 });
 
 test("a quest without maps has none", () => {

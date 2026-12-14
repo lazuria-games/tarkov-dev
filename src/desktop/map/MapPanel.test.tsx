@@ -369,3 +369,14 @@ test("the open quests are still open after an edit", () => {
     expect(screen.getByRole("checkbox", { name: "Objective a-pin" })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Extracts" })).toBe(box);
 });
+
+test("after an edit the panel is where it was scrolled to", () => {
+    const { show } = setup();
+    const panel = () => screen.getByRole("complementary", { name: "Map panel" });
+    fireEvent.scroll(panel(), { target: { scrollTop: 480 } });
+    show({ draft: newDraft("a", "customs", { x: 0, z: 0 }, null) });
+    expect(panel().scrollTop).toBe(0); // the form from its beginning
+    fireEvent.scroll(panel(), { target: { scrollTop: 90 } });
+    show({});
+    expect(panel().scrollTop).toBe(480);
+});

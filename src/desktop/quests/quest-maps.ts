@@ -2,16 +2,18 @@ export type MapRef = { key: string; name: string };
 export type MapIndex = Map<string, MapRef>; // by map id
 
 // Variants count as their base map (keys are normalized names).
-const VARIANT_BASE: Record<string, string> = {
-    "night-factory": "factory",
-    "infected-factory": "factory",
-    "ground-zero-21": "ground-zero",
-    "ground-zero-tutorial": "ground-zero",
-    "the-lab-dark": "the-lab",
-    "infected-lab": "the-lab",
-};
+const VARIANT_BASE = new Map(
+    Object.entries({
+        "night-factory": "factory",
+        "infected-factory": "factory",
+        "ground-zero-21": "ground-zero",
+        "ground-zero-tutorial": "ground-zero",
+        "the-lab-dark": "the-lab",
+        "infected-lab": "the-lab",
+    }),
+);
 
-export const baseMapKey = (key: string): string => VARIANT_BASE[key] ?? key;
+export const baseMapKey = (key: string): string => VARIANT_BASE.get(key) ?? key;
 
 const UNKNOWN_MAP: MapRef = { key: "unknown", name: "Unknown map" };
 

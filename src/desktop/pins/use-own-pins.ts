@@ -70,6 +70,7 @@ export function useOwnPins(drawn: { map: L.Map; mapKey: string } | null, mapKey:
     const cancel = useCallback(() => void store.dispatch(draftSet({ map: key, draft: null })), [store, key]);
 
     const shownRef = useRef<{ map: L.Map; layers: OwnPinLayers } | null>(null);
+    const savedIntoRef = useRef(new Set<OwnPin["group"]>()); // rows to show once the map is drawn
     const edit = useCallback(
         (id: string) => {
             const start = () => {
@@ -102,6 +103,8 @@ export function useOwnPins(drawn: { map: L.Map; mapKey: string } | null, mapKey:
         }
         const layers = showOwnPins(drawn.map, { floors, onEdit: edit });
         shownRef.current = { map: drawn.map, layers };
+        savedIntoRef.current.forEach(layers.showRow);
+        savedIntoRef.current.clear();
         return () => {
             shownRef.current = null;
             layers.stop();
@@ -193,7 +196,8 @@ export function useOwnPins(drawn: { map: L.Map; mapKey: string } | null, mapKey:
             if (done && canSave(done)) {
                 const pin = pinToSave(done);
                 store.dispatch(pinSaved(pin));
-                shownRef.current?.layers.showRow(pin.group);
+                if (shownRef.current) shownRef.current.layers.showRow(pin.group);
+                else savedIntoRef.current.add(pin.group);
             }
         },
         cancel,

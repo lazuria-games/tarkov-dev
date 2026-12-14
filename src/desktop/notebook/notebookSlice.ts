@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
+import { pinSaved } from "../pins/pinsSlice";
 import { byAddedAt } from "./places";
 import { emptyNotebook, type Notebook, type Photo } from "./types";
 
@@ -68,6 +69,16 @@ const notebookSlice = createSlice({
         photosAllowed(state) {
             state.canAddPhotos = true;
         },
+    },
+    extraReducers: (builder) => {
+        // Once a pin is gone, its photos are listed under this name.
+        builder.addCase(pinSaved, (state, { payload: { id, name } }) => {
+            for (const photo of [...state.data.photos, state.removed]) {
+                if (photo?.place?.kind === "ownPin" && photo.place.pinId === id) {
+                    photo.placeName = name;
+                }
+            }
+        });
     },
 });
 

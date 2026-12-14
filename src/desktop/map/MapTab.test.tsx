@@ -1215,6 +1215,19 @@ test("a pin saved into a row that is turned off shows", async () => {
     expect(mapPins()).toEqual(["Pin", "Pin a"]);
 });
 
+test("a pin saved before its map is drawn shows too", async () => {
+    loadPins(ownPin("a"));
+    const { unmount } = await setup();
+    localStorage.setItem("savedMapSettings", JSON.stringify({ hiddenLayers: ["own_Customized"] })); // its row is off
+    rightClickMap(12, 20);
+    unmount();
+    page.slow = true;
+    await setup();
+    clickButton("Save");
+    act(() => page.draw());
+    expect(mapPins()).toEqual(["Pin", "Pin a"]);
+});
+
 test("a new circle is 60 pixels big on the screen", async () => {
     await setup();
     rightClickMap(0, 0);

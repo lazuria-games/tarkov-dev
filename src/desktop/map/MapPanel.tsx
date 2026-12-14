@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import useMapsData from "../../features/maps/index.js";
@@ -76,10 +76,21 @@ export default function MapPanel({ mapKey, layers, ownPins, onShowPins }: Props)
         onToggle: () => dispatch(mapViewChanged({ collapsed: toggled(collapsed, key) })),
     });
 
+    // The form and the rest share the element that scrolls. Back from the form, the player goes on where
+    // they were.
+    const panelRef = useRef<HTMLElement>(null);
+    const scrolledRef = useRef(0);
+    const editing = ownPins.draft !== null;
+    useLayoutEffect(() => {
+        if (panelRef.current) {
+            panelRef.current.scrollTop = editing ? 0 : scrolledRef.current;
+        }
+    }, [editing]);
+
     // The pin being edited has the panel for itself, whatever the player chose about it.
     if (ownPins.draft) {
         return (
-            <aside className="desktop-panel" aria-label="Map panel">
+            <aside ref={panelRef} className="desktop-panel" aria-label="Map panel">
                 <PinForm
                     draft={ownPins.draft}
                     floors={ownPins.floors}
@@ -94,7 +105,14 @@ export default function MapPanel({ mapKey, layers, ownPins, onShowPins }: Props)
     }
 
     return (
-        <aside className={`desktop-panel${panelOpen ? "" : " desktop-panel-closed"}`} aria-label="Map panel">
+        <aside
+            ref={panelRef}
+            className={`desktop-panel${panelOpen ? "" : " desktop-panel-closed"}`}
+            aria-label="Map panel"
+            onScroll={(event) => {
+                scrolledRef.current = event.currentTarget.scrollTop;
+            }}
+        >
             <button
                 type="button"
                 className="desktop-panel-icon"
