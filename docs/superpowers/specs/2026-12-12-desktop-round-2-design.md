@@ -1,6 +1,6 @@
 # Desktop companion, round 2: design
 
-Date: 2026-12-12 · Status: roadmap and Stages 1 to 3 approved by the player 2026-12-12, Stage 4 on 2026-12-13 · Branch `feat/desktop-companion`
+Date: 2026-12-12 · Status: roadmap and Stages 1 to 3 approved by the player 2026-12-12, Stage 4 on 2026-12-13; Stage 5 waits for approval · Branch `feat/desktop-companion`
 
 Builds on `2026-12-11-desktop-companion-design.md`. Its goals, non-goals and anti-goals still hold.
 
@@ -482,3 +482,92 @@ quests it opens. With gates, about 90 of a faction's quests have no line; they s
 - The graph is above the list and not beside it: rows need the width for names, labels and badges.
 - Four boxes at most on top of each other in a band, then the next column: the shape that best fits a wide, low area.
 - The filters don't touch the graph.
+
+## Stage 5: own pins and drawings
+
+Status: option A chosen by the player 2026-12-13; this text waits for approval. Mockups over the real map:
+`2026-12-13-own-pins-mockup-edit.png` and `2026-12-13-own-pins-mockup-saved.png`.
+
+### Goals
+
+- Mark on the map what tarkov.dev doesn't show: a spawn found in a raid, a route, a dangerous area.
+- Own pins behave like the map's: they belong to a group, can be turned off there, and take photos.
+- A pin can have a line, an area or a circle, and how it looks is the player's choice.
+
+### Non-goals
+
+- Changing or moving the map's own pins.
+- Own groups beyond "Customized", several shapes on one pin, text written on the map.
+- Own pins in the map's search box. The panel lists them.
+- Sharing pins with others. The export carries them with the rest of the progress.
+
+### Approaches considered
+
+| | How | Trade-off |
+|---|---|---|
+| **A. Edit in the panel (chosen)** | The panel shows the pin's fields; the map shows every change at once | The whole drawing stays in view; the quests are out of sight until the pin is saved |
+| B. Edit in a popup on the pin | The fields open where the player clicked | Quickest for a plain pin; the popup covers what is being drawn |
+| C. Toolbar on the map | Buttons for pin, line, area and circle, always there | Best for drawing a lot; takes map space, and name and group still need a place |
+
+### Making a pin
+
+- **"+ New pin"** in the panel, then a click on the map; Esc gives up. Or a right-click on the map: "new pin here" at once.
+- The panel then shows the fields instead of its sections. A hidden panel opens for it and hides again afterwards.
+- **Fields:** name, icon, group, floor, color, shape, and for a shape its line width, opacity and, if it is closed, whether it is filled.
+- **Save** keeps it, **Cancel** (or Esc) drops the changes. Without a name it is called "Pin". When editing a saved pin there is also **Delete**.
+- While editing, the pin can be dragged to another place.
+- Going to another map or tab, also when a raid starts, keeps the unsaved pin: it is there when the player comes back to that map.
+  Closing the app drops it.
+
+### Icon, group and floor
+
+- **Icons:** the map's own (spawns, containers, loot, extracts, keys, hazards and so on) and about a dozen plain signs (flag, star, warning,
+  question mark and the like) in the pin's color. A ring in that color tells an own pin from the map's.
+- **Groups:** the ones in Layers: Extracts, Hazards, Landmarks, Loose Loot, Lootable Items, Spawns, Tasks and Usable. Without a choice it
+  goes to **Customized**, last in the list.
+- Each group with own pins on this map gets a row **"My pins"**, which turns them off apart from the rest. The group's checkbox turns
+  them off with everything else. The app remembers it, as for the other rows.
+- **Floor:** the one shown when the pin is made, and it can be changed. With another floor shown the pin and its shape fade, as the map's do.
+
+### Shapes
+
+- **Line:** starts at the pin, then one click per point. **Area:** one click per corner. A double click or Enter ends either; Backspace
+  takes the last point back. **Circle:** around the pin, with a handle on its edge; the panel shows the radius in meters.
+- Afterwards: drag a square to move a point, drag the dot between two to add one, right-click a square to remove it. Dragging the shape
+  moves it with its pin.
+- While points are being placed, the map's pins don't react to clicks. Wheel and drag still move the map.
+- **Color:** eight ready ones or any other, for the ring, the plain sign and the shape. **Line width** 1 to 12 px, the same at any zoom.
+  **Opacity** 10 to 100% for the whole shape. **Fill** on or off for areas and circles; the fill is always fainter than the edge, so that the map
+  shows through.
+
+### Afterwards
+
+- The panel has a section **"My pins"** between the quests and the layers: "+ New pin" and this map's own pins, A→Z. A click goes to the pin
+  and opens its popup; ✎ edits it.
+- Pointing at a pin shows its name and its first photo. Clicking the pin or its shape opens a popup with name, group, photos and Edit.
+- **Delete** shows "Pin deleted" with Undo for 6 seconds. Its photos aren't deleted: they go to "Photos without a place" in Settings.
+- Variants of a map (Factory and Night Factory, Ground Zero and 21+, The Lab and its variants) share their pins.
+
+### How it fits
+
+- New folder `src/desktop/pins/`: the data and its checks, one file that draws saved pins, one that edits a shape, and the panel's parts.
+  The map page isn't changed: everything goes through the map it already hands over.
+- Pins are saved in `progress.json` in a new part, `pins`. An older app would lose them when saving, so the file becomes version 6, with a
+  copy of the version 5 file kept beside it, as before. Export and import carry them.
+- Positions are the game's coordinates, like those of every other pin.
+- No new library. The ready ones (leaflet-draw, geoman) bring their own toolbars, or prepare every one of the map's thousands of pins for
+  editing. What is needed here is points that can be dragged.
+
+### Constraints
+
+- The map page takes whole groups away and draws them again when tarkov.dev's data is refreshed (every 10 minutes). Own pins must come back,
+  in their rows, and a pin being edited must not notice.
+- A pin in the saved file with something wrong in it is left out or repaired, never a reason to lose the rest.
+- A floor that a map no longer has counts as the main one.
+- Hundreds of own pins must not make the map slower.
+
+### Calls made by the builder (correct if wrong)
+
+- "Transparency of everything" is one slider for edge and fill. The pin itself stays solid, or it would be hard to find.
+- One shape per pin. For a route with an area, make two pins.
+- In full screen, pins are seen but not made: the panel isn't there.
