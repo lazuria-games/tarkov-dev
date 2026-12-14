@@ -4,7 +4,7 @@ declare module "leaflet" {
         type LatLngTuple = [number, number];
         type LatLng = { lat: number; lng: number };
         type PointTuple = [number, number];
-        type ViewOptions = { animate?: boolean; padding?: PointTuple; maxZoom?: number };
+        type ViewOptions = { animate?: boolean; pan?: boolean; padding?: PointTuple; maxZoom?: number };
 
         // What an event carries depends on its type: the listener says what it reads.
         interface Evented {
@@ -83,6 +83,8 @@ declare module "leaflet" {
             setView(center: LatLngTuple, zoom: number, options?: ViewOptions): this;
             fitBounds(bounds: LatLngBounds | LatLngTuple[], options?: ViewOptions): this;
             invalidateSize(options?: ViewOptions): this;
+            getSize(): Point; // as it last heard of it
+            panBy(offset: PointTuple, options?: ViewOptions): this;
             stop(): this;
             setMaxBounds(bounds: LatLngBounds | LatLngTuple[] | null): this;
             panInsideBounds(bounds: LatLngBounds, options?: ViewOptions): this;
@@ -115,7 +117,7 @@ declare module "leaflet" {
 
         // src/modules/leaflet-control-groupedlayer.js, with the parts of its inside the app reads.
         type OverlayOptions = {
-            groupKey: string;
+            groupKey?: string; // the page's floors have none
             groupName: string;
             layerKey?: string;
             image?: string;

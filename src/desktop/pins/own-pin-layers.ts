@@ -1,5 +1,6 @@
 import L from "leaflet";
 
+import { goToSpots } from "../map/go-to";
 import { floorLabel, floorOf, isFloorLayer, showFloor, shownFloor } from "./floors";
 import { PIN_SIZE, pinHtml } from "./pin-icons";
 import { outlineOf, toLatLng } from "./shape-geometry";
@@ -17,6 +18,7 @@ const ROW_NAME = "My pins";
 const PIN_PANE = { name: "own-pins", zIndex: "610" };
 const SHAPE_PANE = { name: "own-shapes", zIndex: "410" };
 const OFF_FLOOR = "desktop-off-floor";
+const SEARCHED_AWAY = "not-shown"; // the class of the page's
 const FILL_PART = 1 / 4; // of the edge's opacity
 
 type Row = { key: string; layer: L.LayerGroup };
@@ -166,7 +168,8 @@ export function showOwnPins(map: L.Map, options: { floors: string[]; onEdit: (id
     const groupClosed = (event: Event) => {
         const { key, collapsed } = (event as CustomEvent<{ key: string; collapsed: boolean }>).detail;
         for (const { group } of control._layers) {
-            if (group.key === key) {
+            // The page gives its floors no key, and the event says "undefined" then.
+            if (String(group.key) === key) {
                 group.collapsed = collapsed;
             }
         }
@@ -212,8 +215,24 @@ export function showOwnPins(map: L.Map, options: { floors: string[]; onEdit: (id
         }
     };
 
-    const observer = new MutationObserver(placeRows);
-    observer.observe(control._overlaysList, { childList: true });
+    // The map's search hides what doesn't match by name. A shape has none, and the page leaves shapes hidden
+    // when the search is over. So each follows its pin.
+    const followSearch = () => {
+        for (const { marker, shape } of drawn.values()) {
+            const isHidden = marker.getElement()?.classList.contains(SEARCHED_AWAY) ?? false;
+            shape?.getElement()?.classList.toggle(SEARCHED_AWAY, isHidden);
+        }
+    };
+
+    let stopGoing: (() => void) | null = null;
+
+    const rowObserver = new MutationObserver(placeRows);
+    rowObserver.observe(control._overlaysList, { childList: true });
+    const searchObserver = new MutationObserver(followSearch);
+    searchObserver.observe(map.getPane(PIN_PANE.name) as HTMLElement, {
+        attributeFilter: ["class"],
+        subtree: true,
+    });
     container.addEventListener("layerToggle", rowToggled);
     container.addEventListener("groupToggle", groupToggled);
     container.addEventListener("groupCollapseToggle", groupClosed);
@@ -254,13 +273,15 @@ export function showOwnPins(map: L.Map, options: { floors: string[]; onEdit: (id
             }
             showRow(one.pin.group);
             showItsFloor(one);
-            const closeZoom = (map.getMinZoom() + map.getMaxZoom()) / 2;
-            map.setView(toLatLng(one.pin.spot), Math.max(map.getZoom(), closeZoom), { animate: false });
+            stopGoing?.();
+            stopGoing = goToSpots(map, [toLatLng(one.pin.spot)]);
             one.marker.openPopup();
         },
         showRow,
         stop: () => {
-            observer.disconnect();
+            stopGoing?.();
+            rowObserver.disconnect();
+            searchObserver.disconnect();
             container.removeEventListener("layerToggle", rowToggled);
             container.removeEventListener("groupToggle", groupToggled);
             container.removeEventListener("groupCollapseToggle", groupClosed);

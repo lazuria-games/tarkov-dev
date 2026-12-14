@@ -1,6 +1,7 @@
 import L from "leaflet";
 
 import type { Pin } from "../quests/quest-pins";
+import { goToSpots } from "./go-to";
 import "./focus-pins.css";
 
 const PANE = "focus-pins";
@@ -49,44 +50,10 @@ export function showFocusPins(
     );
     const layer = L.layerGroup([...outlines, ...markers]).addTo(map);
 
-    const goToPins = () => {
-        // The page may still be panning to the player. When that pan is stopped outside the map's
-        // bounds, Leaflet starts another one back inside, which would outlive the move made here. So
-        // the bounds are off meanwhile, and the map is already inside them when they come back.
-        const bounds = map.options.maxBounds;
-        map.setMaxBounds(null);
-        map.stop();
-        // A pan back inside that began while another was being stopped goes on even so: Leaflet has
-        // lost hold of it. Left with an element of its own, it can't move the map any more.
-        if (map._panAnim) {
-            map._panAnim._el = document.createElement("div");
-        }
-        const closeZoom = (map.getMinZoom() + map.getMaxZoom()) / 2;
-        if (pins.length === 1) {
-            map.setView(latLng(pins[0].position), Math.max(map.getZoom(), closeZoom), { animate: false });
-        } else {
-            map.fitBounds(
-                pins.map((pin) => latLng(pin.position)),
-                // Pins of one building would otherwise fill the view with nothing to tell where it is.
-                { animate: false, padding: [40, 40], maxZoom: closeZoom + 1 },
-            );
-        }
-        if (bounds) {
-            map.panInsideBounds(bounds, { animate: false });
-            map.setMaxBounds(bounds);
-        }
-    };
-    // Leaflet can't stop an animated zoom that has begun, like the page's own on a new map, and its
-    // end would take the map away again.
-    const goAgainAfterZoom = () => {
-        if (map._animatingZoom) {
-            map.once("zoomend", goToPins);
-        }
-    };
-    goToPins();
-    goAgainAfterZoom();
-    // A zoom asked for just now only begins in the next frame.
-    const frame = requestAnimationFrame(goAgainAfterZoom);
+    const stopGoing = goToSpots(
+        map,
+        pins.map((pin) => latLng(pin.position)),
+    );
 
     if (markers.length === 1) {
         options.onLevel?.(markers[0]);
@@ -115,8 +82,7 @@ export function showFocusPins(
 
     return () => {
         over = true;
-        cancelAnimationFrame(frame);
-        map.off("zoomend", goToPins);
+        stopGoing();
         map.off("click", gone);
         layer.remove();
     };

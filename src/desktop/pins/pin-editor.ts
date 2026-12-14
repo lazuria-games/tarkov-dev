@@ -107,18 +107,30 @@ function startPlacing(map: L.Map): () => void {
     };
 }
 
+function closePopup(map: L.Map): boolean {
+    // Leaflet's own: the last popup opened, also once it is closed.
+    const popup = (map as L.Map & { _popup?: L.Popup })._popup;
+    if (!popup?.isOpen()) return false;
+    popup.remove();
+    return true;
+}
+
 // `onKey` says whether it used the key. Returns a function that stops listening.
-function listenToKeys(onKey: (key: string) => boolean): () => void {
+function listenToKeys(map: L.Map, onKey: (key: string) => boolean): () => void {
     const listener = (event: KeyboardEvent) => {
         const target = event.target instanceof Element ? event.target : null;
         if (event.defaultPrevented || target?.closest('[role="dialog"]')) return;
         if (event.key !== "Escape" && target?.closest("input, select, textarea, button")) return;
         // Esc held down would give up the drawing and then the whole edit.
         if (event.repeat && event.key !== "Backspace") return;
-        if (onKey(event.key)) event.preventDefault();
+        // An open popup is what Esc is for, wherever the focus is.
+        if ((event.key === "Escape" && closePopup(map)) || onKey(event.key)) event.preventDefault();
     };
-    document.addEventListener("keydown", listener);
-    return () => document.removeEventListener("keydown", listener);
+    // Not on the document: there Leaflet's listener may come first, and it uses up every Esc once the
+    // map has had a popup, open or not.
+    const root = document.documentElement;
+    root.addEventListener("keydown", listener);
+    return () => root.removeEventListener("keydown", listener);
 }
 
 // Draws the draft on the map with handles to change it. The owner keeps the draft: it hears of every
@@ -353,7 +365,7 @@ export function showDraft(
     map.on("move", drawTrail); // the map moved or zoomed under a pointer that rests
     map.getContainer().addEventListener("mouseleave", onPointerLeave);
 
-    const stopKeys = listenToKeys((key) => {
+    const stopKeys = listenToKeys(map, (key) => {
         if (key === "Escape") {
             if (draft.drawing) report(cancelDrawing(draft));
             else options.onCancel();
@@ -404,7 +416,7 @@ export function askForSpot(map: L.Map, options: { onSpot: (spot: Spot) => void; 
         options.onSpot(toSpot(latlng));
     };
     const stopPlacing = startPlacing(map);
-    const stopKeys = listenToKeys((key) => {
+    const stopKeys = listenToKeys(map, (key) => {
         if (key !== "Escape") return false;
         stop();
         options.onGiveUp();

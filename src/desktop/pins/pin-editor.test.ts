@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
 import L from "leaflet";
 
@@ -563,6 +565,91 @@ test("the pin is above its handles, and they are above the shape, wherever the m
     for (const dot of dots()) expect(order(dot)).toBeGreaterThan(200); // Leaflet's for an SVG in a pane
 });
 
+test("the map's search can't hide the pin, its shape or its handles", () => {
+    // jsdom takes the last rule that fits, whatever its selector. So ours comes last here, and that it also wins
+    // when the page's comes last, as in the app, is checked below.
+    const [, ours] = ["src/pages/map/index.css", "src/desktop/pins/pin-editor.css"].map((file) => {
+        const style = document.createElement("style");
+        style.textContent = readFileSync(file, "utf8");
+        stops.push(() => style.remove());
+        return document.head.appendChild(style);
+    });
+    edit(area());
+    const elements = [pin(), shape()!, ...squares(), ...dots()];
+    const other = container().appendChild(document.createElement("div"));
+    for (const element of [...elements, other]) element.classList.add("not-shown"); // what the search does
+    expect(getComputedStyle(other).display).toBe("none");
+    const selectors = [...ours.sheet!.cssRules]
+        .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.style.display === "block")
+        .flatMap((rule) => rule.selectorText.split(","));
+    for (const element of elements) {
+        expect(getComputedStyle(element).display).toBe("block");
+        // More classes than the page's `.not-shown`.
+        expect(selectors.some((one) => element.matches(one) && one.split(".").length > 2)).toBe(true);
+    }
+});
+
+// --- Esc and the map's popups
+
+const escape = (target: EventTarget) => key("Escape", target, { keyCode: 27 });
+const openPopup = () => {
+    const marker = L.marker([10, 10]).addTo(map).bindPopup("PMC spawn").openPopup();
+    expect(marker.isPopupOpen()).toBe(true);
+    return marker;
+};
+const field = () => document.body.appendChild(document.createElement("input"));
+// Leaflet listens to keys from the moment the map has the focus: before the editor does, or after.
+const focusMap = () => {
+    container().focus();
+    return container();
+};
+
+for (const [name, before, after] of [
+    ["the map focused first", focusMap, focusMap],
+    ["the map focused later", () => {}, focusMap],
+    ["the focus in a field", () => {}, field],
+] as const) {
+    test(`Esc closes an open popup and nothing else, ${name}`, () => {
+        before();
+        const { reports, onCancel } = edit(drawLine());
+        const target = after();
+        for (const given of ["the drawing", "the edit"]) {
+            const marker = openPopup();
+            const count = reports.length;
+            escape(target);
+            expect(marker.isPopupOpen()).toBe(false);
+            expect(reports).toHaveLength(count);
+            expect(onCancel).not.toHaveBeenCalled();
+            // The next one gives up, though Leaflet still remembers the popup.
+            escape(target);
+            if (given === "the drawing") expect(reports).toHaveLength(count + 1);
+            else expect(onCancel).toHaveBeenCalledTimes(1);
+        }
+    });
+
+    test(`nor does it stop asking for a spot, ${name}`, () => {
+        before();
+        const onGiveUp = rs.fn<() => void>();
+        stops.push(askForSpot(map, { onSpot: () => {}, onGiveUp }));
+        const target = after();
+        const marker = openPopup();
+        escape(target);
+        expect(marker.isPopupOpen()).toBe(false);
+        expect(onGiveUp).not.toHaveBeenCalled();
+        escape(target);
+        expect(onGiveUp).toHaveBeenCalledTimes(1);
+    });
+}
+
+test("Esc in a dialog leaves the map's popup open", () => {
+    edit(plain());
+    const marker = openPopup();
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    escape(dialog);
+    expect(marker.isPopupOpen()).toBe(true);
+});
+
 // --- Choosing a spot, and the end
 
 test("asking for a spot gives the first click, Esc gives up, and both put the map back", () => {
@@ -611,19 +698,22 @@ test("a double-click zoom that was off stays off", () => {
     expect(map.doubleClickZoom.enabled()).toBe(false);
 });
 
-// The listeners added to the document and not removed since.
+// The listeners added to the document or its root and not removed since.
 function watchDocument() {
     const heard = new Set<unknown>();
-    const { addEventListener, removeEventListener } = document;
-    rs.spyOn(document, "addEventListener").mockImplementation((...args: Parameters<typeof addEventListener>) => {
-        heard.add(args[1]);
-        addEventListener.apply(document, args);
-    });
-    rs.spyOn(document, "removeEventListener").mockImplementation((...args: Parameters<typeof removeEventListener>) => {
-        heard.delete(args[1]);
-        removeEventListener.apply(document, args);
-    });
+    for (const target of [document, document.documentElement]) watch(target, heard);
     return heard;
+}
+function watch(target: Document | HTMLElement, heard: Set<unknown>) {
+    const { addEventListener, removeEventListener } = target;
+    rs.spyOn(target, "addEventListener").mockImplementation((...args: Parameters<typeof addEventListener>) => {
+        heard.add(args[1]);
+        addEventListener.apply(target, args);
+    });
+    rs.spyOn(target, "removeEventListener").mockImplementation((...args: Parameters<typeof removeEventListener>) => {
+        heard.delete(args[1]);
+        removeEventListener.apply(target, args);
+    });
 }
 
 test("stop in the middle of a drag leaves no listener and the map movable", () => {

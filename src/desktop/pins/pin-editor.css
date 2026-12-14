@@ -36,3 +36,11 @@
 .desktop-draft-dot:hover {
     opacity: 1;
 }
+
+/* The map's search hides whatever it doesn't find. Two classes: the page's styles load later. */
+.desktop-draft-pin.not-shown,
+.desktop-draft-square.not-shown,
+.desktop-draft-dot.not-shown,
+.desktop-draft-shape.not-shown {
+    display: block;
+}

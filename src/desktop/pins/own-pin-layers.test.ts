@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
 import L from "leaflet";
 
 import "../../modules/leaflet-control-groupedlayer.js";
+import "../../modules/leaflet-control-map-search.js";
 import { shownFloor, showFloor } from "./floors";
 import { type OwnPinLayers, showOwnPins } from "./own-pin-layers";
 import { defaultLook, type OwnPin, type PinGroup } from "./types";
@@ -34,7 +35,7 @@ beforeEach(() => {
         })
         .addTo(map);
     for (const name of FLOORS) {
-        map.layerControl.addOverlay(floorLayer(name), name, { groupKey: "Levels", groupName: "Levels" });
+        map.layerControl.addOverlay(floorLayer(name), name, { groupName: "Levels" });
     }
     addPageRow("PMC", "Spawns");
     layers = null;
@@ -229,7 +230,9 @@ test("a group closed before is closed, and closing one lasts when the rows chang
     expect(closed("Spawns")).toBe(false);
     toggle("Customized");
     toggle("Spawns");
+    toggle("undefined"); // the floors', which the page gives no key
     update([a, inGroup("b", "Hazards")], null);
+    expect(closed("undefined")).toBe(true);
     expect(closed("Customized")).toBe(false);
     expect(closed("Spawns")).toBe(true);
 });
@@ -418,6 +421,90 @@ test("goTo moves there, opens the popup, and keeps a closer zoom", () => {
     expectCenter(50, 100);
 });
 
+// Asks for an animated zoom to [0, 0]; Leaflet begins it in the next frame.
+function queueZoom() {
+    // jsdom has no transitions, so Leaflet wouldn't animate by itself.
+    Object.assign(map, { _zoomAnimated: true });
+    map.fitBounds([
+        [-20, -20],
+        [20, 20],
+    ]);
+}
+
+test("a zoom under way doesn't take the map away from the pin", async () => {
+    const { goTo } = start([pin("a")]);
+    queueZoom();
+    goTo("a");
+    await wait(400);
+    expect(map.getCenter().lat).toBeCloseTo(20);
+    expect(map.getCenter().lng).toBeCloseTo(10);
+});
+
+test("the last pin gone to wins, and none after stop", async () => {
+    const { goTo, stop } = start([pin("a"), pin("b", { spot: { x: 100, z: 50 } })]);
+    queueZoom();
+    while (!map._animatingZoom) await wait(1);
+    goTo("a");
+    goTo("b");
+    await wait(400);
+    expect(map.getCenter().lat).toBeCloseTo(50);
+
+    map.setView([0, 0], 2, { animate: false });
+    queueZoom();
+    while (!map._animatingZoom) await wait(1);
+    goTo("b");
+    goTo("a");
+    stop();
+    await wait(400);
+    expect(map.getCenter().lat).toBeCloseTo(0);
+});
+
+test("a search of the map hides and shows a pin and its shape together", async () => {
+    type Search = { new (options: object): { addTo(map: L.Map): void } };
+    const { MapSearch } = (L as unknown as { Control: { MapSearch: Search } }).Control;
+    new MapSearch({ quests: [{ id: "q1", name: "Debut" }] }).addTo(map);
+    const field = map.getContainer().querySelector<HTMLInputElement>(".maps-search-wrapper-search-bar")!;
+    const search = async (text: string) => {
+        field.value = text;
+        field.dispatchEvent(new Event("input"));
+        await wait(350); // the control waits for more letters
+    };
+    const visible = () => {
+        const isVisible = (element: Element) => !element.classList.contains("not-shown");
+        const shapes = paths().filter(isVisible);
+        return [
+            ["a", "b"].filter((id) => isVisible(markerOf(id).getElement()!)),
+            ["#aa0000", "#00bb00"].filter((color) => shapes.some((path) => path.getAttribute("stroke") === color)),
+        ];
+    };
+    const both = [
+        ["a", "b"],
+        ["#aa0000", "#00bb00"],
+    ];
+    start([
+        pin("a", { group: "Spawns", color: "#aa0000", shape: area }),
+        pin("b", { color: "#00bb00", shape: { kind: "circle", radius: 5 } }),
+    ]);
+
+    await search("debut");
+    expect(visible()).toEqual([[], []]);
+    await search("");
+    expect(visible()).toEqual(both);
+    await search("pin a");
+    expect(visible()).toEqual([["a"], ["#aa0000"]]);
+    await search("pin b");
+    expect(visible()).toEqual([["b"], ["#00bb00"]]);
+
+    // The page's data comes again, and it repeats the search.
+    map.layerControl.removeGroupFromMap("Spawns");
+    addPageRow("PMC", "Spawns");
+    await search("pin b");
+    expect(visible()).toEqual([["b"], ["#00bb00"]]);
+    await search("");
+    expect(visible()).toEqual(both);
+    expect(map.getContainer().querySelectorAll(".pulse")).toHaveLength(0);
+});
+
 test("stop leaves no layer, row, observer or listener", async () => {
     const layerCount = () => {
         let count = 0;
@@ -441,7 +528,7 @@ test("stop leaves no layer, row, observer or listener", async () => {
     expect(groupElement("Customized")).toBeNull();
     const calls = (spy: typeof added) => spy.mock.calls.map(([type, listener]) => [type, listener]);
     expect(added).toHaveBeenCalled();
-    expect(disconnected).toHaveBeenCalled();
+    expect(new Set(disconnected.mock.contexts).size).toBe(2); // rows and search
     expect(calls(removed)).toEqual(expect.arrayContaining(calls(added)));
 
     addPageRow("Scav", "Spawns");
