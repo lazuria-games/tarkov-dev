@@ -4,6 +4,8 @@ import { PinGlyph } from "./PinBadge";
 import type { OwnPin } from "./types";
 import "./pin-form.css";
 
+const byName = new Intl.Collator(undefined, { numeric: true }).compare; // "Stash 2" before "Stash 10"
+
 type Props = {
     pins: OwnPin[];
     asking: boolean; // for the place of a new pin
@@ -16,10 +18,7 @@ type Props = {
 
 // The player's pins on the shown map.
 export default function MyPins({ pins, asking, canMake, onNew, onGiveUp, onGoTo, onEdit }: Props) {
-    const sorted = useMemo(
-        () => [...pins].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
-        [pins],
-    );
+    const sorted = useMemo(() => [...pins].sort((a, b) => byName(a.name, b.name) || a.id.localeCompare(b.id)), [pins]);
     return (
         <div className="desktop-my-pins">
             {asking ? (

@@ -41,6 +41,12 @@ test("the list is A→Z, and its buttons report the pin", () => {
     expect(screen.queryByText(EMPTY)).toBeNull();
 });
 
+test("numbers in names are sorted as numbers", () => {
+    open([pin("1", "Stash 10"), pin("2", "Stash 2"), pin("3", "Stash 1")]);
+    const names = screen.getAllByRole("button", { name: /^Stash/ }).map((button) => button.textContent);
+    expect(names).toEqual(["Stash 1", "Stash 2", "Stash 10"]);
+});
+
 test("a sign is in its pin's color", () => {
     open([{ ...pin("1", "Route"), icon: "run", color: "#4dd2ff" }]);
     const row = screen.getByRole("button", { name: "Route" });
