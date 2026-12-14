@@ -256,6 +256,8 @@ function openGraph(container: HTMLElement, names: HTMLElement, { onChoose, onPoi
                 // A hidden view goes there when it gets its size back.
                 if (visible) glide(near);
                 else placed = false;
+            } else if (rebuilt && wasPlaced && whole && visible) {
+                jump(everything(picture.layout, size));
             }
             if (rebuilt) follow();
         },

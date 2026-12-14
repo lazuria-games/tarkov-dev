@@ -50,6 +50,18 @@ function OpenGraph({ ref, ...props }: Props & { ref: Ref<GraphHandle> }) {
     return <GraphCanvas ref={ref} graph={graph} layout={layout} {...picture} />;
 }
 
+// The list comes first: its rows mount in one frame, and the graph is worked out after the next.
+function AfterList({ children }: { children: ReactNode }) {
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+        let frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(() => setReady(true));
+        });
+        return () => cancelAnimationFrame(frame);
+    }, []);
+    return ready && children;
+}
+
 function Failed({ error }: FallbackProps) {
     return (
         <div className="desktop-graph-failed" role="alert">
@@ -184,7 +196,9 @@ export default function GraphPanel(props: Props) {
                     <div className="desktop-graph-fill">
                         <ErrorBoundary FallbackComponent={Failed} onError={() => void (GraphCanvas = lazy(load))}>
                             <Suspense fallback={null}>
-                                <OpenGraph ref={handleRef} {...props} />
+                                <AfterList>
+                                    <OpenGraph ref={handleRef} {...props} />
+                                </AfterList>
                             </Suspense>
                         </ErrorBoundary>
                     </div>

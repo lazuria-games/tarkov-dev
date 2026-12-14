@@ -1,7 +1,7 @@
 import { type Ref, useImperativeHandle } from "react";
 import { configureStore } from "@reduxjs/toolkit";
 import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 
 import { viewsReducer, viewsLoaded } from "../../views/viewsSlice";
@@ -106,6 +106,20 @@ test("a graph that failed to load is tried again when the panel is opened again"
     fireEvent.click(screen.getByRole("button", { name: /Quest graph/ }));
     await screen.findByTestId("canvas");
     expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("the list comes first: nothing is worked out before its rows are there", async () => {
+    const frames: FrameRequestCallback[] = [];
+    const wait = rs.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => frames.push(frame));
+    const runFrame = () => act(() => frames.splice(0).forEach((frame) => frame(0)));
+    setup();
+    expect(mocks.worked).not.toHaveBeenCalled();
+    runFrame(); // in this one the list mounts its rows
+    expect(mocks.worked).not.toHaveBeenCalled();
+    runFrame();
+    expect(mocks.worked).toHaveBeenCalled();
+    wait.mockRestore();
+    await screen.findByTestId("canvas");
 });
 
 test("closing and opening is saved, and a closed graph isn't loaded", async () => {

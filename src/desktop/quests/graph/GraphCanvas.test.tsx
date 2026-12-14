@@ -135,11 +135,11 @@ const userPans = () =>
         cy().emit("dragpan");
     });
 
-function expectEverything() {
+function expectEverything(layout = LAYOUT) {
     const { zoom, pan } = camera();
     const [left, top] = [pan.x - BAND_PAD * zoom, pan.y - BAND_PAD * zoom];
-    const right = pan.x + (LAYOUT.width + BAND_PAD) * zoom;
-    const bottom = pan.y + (LAYOUT.height + BAND_PAD) * zoom;
+    const right = pan.x + (layout.width + BAND_PAD) * zoom;
+    const bottom = pan.y + (layout.height + BAND_PAD) * zoom;
     expect(Math.min(left, top)).toBeCloseTo(10);
     expect(left).toBeCloseTo(view.width - right);
     expect(top).toBeCloseTo(view.height - bottom);
@@ -420,6 +420,22 @@ test("the buttons zoom around the middle, no closer than 2", () => {
     expect(center().x).toBeCloseTo(middle.x);
     for (let i = 0; i < 5; i++) act(() => handle.current!.zoomBy(1.4));
     expect(cy().zoom()).toBe(2);
+});
+
+test("a longer graph fits everything again until the player moves", () => {
+    const longer = (id: string, from: string, graph: QuestGraph): QuestGraph => ({
+        ...graph,
+        nodes: [...graph.nodes, quest(id)],
+        links: [...graph.links, { from, to: id, kind: "complete" }],
+    });
+    const { rerender } = render(canvas());
+    const more = longer("h", "e", GRAPH);
+    rerender(canvas({ graph: more }));
+    expectEverything(layoutGraph(more));
+    userPans();
+    const before = camera();
+    rerender(canvas({ graph: longer("i", "h", more) }));
+    expect(camera()).toEqual(before);
 });
 
 test("a new size fits everything again until the player moves", () => {
