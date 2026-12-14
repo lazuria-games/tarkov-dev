@@ -10,6 +10,11 @@
     min-width: 0;
 }
 
+/* Another pin can only be edited once this one is saved or given up. */
+.desktop-pin-editing .desktop-own-pin-edit {
+    display: none;
+}
+
 /* At the bottom of the map instead of the window; above Leaflet's controls (up to 1000). */
 .desktop-map-area .desktop-map-message {
     position: absolute;

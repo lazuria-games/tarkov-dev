@@ -3,9 +3,12 @@ import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 
+import { newDraft } from "../pins/draft";
+import { defaultLook, type OwnPin } from "../pins/types";
+import type { OwnPinsControl } from "../pins/use-own-pins";
 import { pinOverrideSet, trackerLoaded, trackerReducer } from "../tracker/trackerSlice";
 import { emptyTrackerData } from "../tracker/types";
-import { viewsReducer } from "../views/viewsSlice";
+import { mapViewChanged, viewsReducer } from "../views/viewsSlice";
 import MapPanel from "./MapPanel";
 
 // Objectives as do-fetch-quests.mjs leaves them in the store: zones and locations hold a map's id only.
@@ -66,8 +69,25 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const ownPinsCalls = () => ({
+    ask: rs.fn<() => void>(),
+    giveUp: rs.fn<() => void>(),
+    goTo: rs.fn<(id: string) => void>(),
+    edit: rs.fn<(id: string) => void>(),
+    change: rs.fn<OwnPinsControl["change"]>(),
+    save: rs.fn<() => void>(),
+    cancel: rs.fn<() => void>(),
+    remove: rs.fn<() => void>(),
+});
+const noOwnPins = { pins: [], draft: null, floors: [], asking: false, ready: true, newRadius: () => 10 };
+
 // Alpha, Bravo, Charlie, Delta and Elsewhere are accepted, Delta's only pin is ticked, Charlie is tracked.
-function setup({ mapKey = "customs", layers = null as HTMLElement | null } = {}) {
+function setup({
+    mapKey = "customs",
+    layers = null as HTMLElement | null,
+    pins = {} as Partial<OwnPinsControl>,
+    panelOpen = true,
+} = {}) {
     const actions: UnknownAction[] = [];
     const record: Middleware = () => (next) => (action) => {
         actions.push(action as UnknownAction);
@@ -90,14 +110,22 @@ function setup({ mapKey = "customs", layers = null as HTMLElement | null } = {})
             tracked: ["q-charlie"],
         }),
     );
+    store.dispatch(mapViewChanged({ panelOpen }));
     actions.length = 0;
     const onShowPins = rs.fn();
-    render(
+    const ownPins = ownPinsCalls();
+    const tree = (more: Partial<OwnPinsControl>) => (
         <Provider store={store}>
-            <MapPanel mapKey={mapKey} layers={layers} onShowPins={onShowPins} />
-        </Provider>,
+            <MapPanel
+                mapKey={mapKey}
+                layers={layers}
+                ownPins={{ ...noOwnPins, ...ownPins, ...pins, ...more }}
+                onShowPins={onShowPins}
+            />
+        </Provider>
     );
-    return { store, actions, onShowPins };
+    const { rerender } = render(tree({}));
+    return { store, actions, onShowPins, ownPins, show: (more: Partial<OwnPinsControl>) => rerender(tree(more)) };
 }
 
 const eye = (name: string) => screen.queryByRole("button", { name: `Show pins of ${name}` });
@@ -274,4 +302,70 @@ test("the layers stay when the quests fail to load", () => {
     setup({ layers: element });
     expect(screen.getByText("Loading quests…")).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Extracts" })).toBeTruthy();
+});
+
+const ownPin = (id: string): OwnPin => ({
+    ...defaultLook,
+    id,
+    map: "customs",
+    name: `Pin ${id}`,
+    floor: null,
+    spot: { x: 1, z: 2 },
+});
+const draft = newDraft("n", "customs", { x: 1, z: 2 }, null);
+
+test("My pins is between the quests and the layers, with its count, and can be closed", () => {
+    const { store, ownPins } = setup({ pins: { pins: [ownPin("b"), ownPin("a")] } });
+    const headers = screen.getAllByRole("button", { expanded: true }).map((header) => header.textContent);
+    expect(headers.map((text) => text?.replace(/^\W*/, ""))).toEqual(["Quests on Customs4", "My pins2", "Layers"]);
+    fireEvent.click(screen.getByRole("button", { name: "Pin b" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Pin a" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ New pin" }));
+    expect(ownPins.goTo.mock.calls).toEqual([["b"]]);
+    expect(ownPins.edit.mock.calls).toEqual([["a"]]);
+    expect(ownPins.ask).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /My pins/ }));
+    expect(store.getState().views.data.map.collapsed).toEqual(["pins"]);
+    expect(screen.queryByRole("button", { name: "+ New pin" })).toBeNull();
+});
+
+test("while a place is asked for the list says so, and before the map is there none can be asked for", () => {
+    const { ownPins, show } = setup({ pins: { asking: true } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(ownPins.giveUp).toHaveBeenCalledTimes(1);
+    show({ asking: false, ready: false });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "+ New pin" }).disabled).toBe(true);
+});
+
+test("a pin being edited has the panel for itself, also a hidden one", () => {
+    const { element } = layerControl();
+    const { actions, ownPins, show } = setup({ layers: element, pins: { draft }, panelOpen: false });
+    const panel = screen.getByRole("complementary", { name: "Map panel" });
+    expect(panel.classList.contains("desktop-panel-closed")).toBe(false);
+    expect(screen.getByRole("heading", { name: "New pin" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /panel$|Quests|My pins|Layers/ })).toBeNull();
+    expect(element.isConnected).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Cache" } });
+    expect(ownPins.change.mock.calls[0][0].pin.name).toBe("Cache");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect([ownPins.save, ownPins.cancel].map((call) => call.mock.calls.length)).toEqual([1, 1]);
+
+    show({ draft: null });
+    expect(panel.classList.contains("desktop-panel-closed")).toBe(true);
+    expect(screen.getByRole("button", { name: "Show panel" })).toBeTruthy();
+    expect(actions).toEqual([]);
+});
+
+test("the open quests are still open after an edit", () => {
+    const { element, box } = layerControl();
+    const { show } = setup({ layers: element });
+    fireEvent.click(rowButton("Alpha"));
+    show({ draft });
+    expect(screen.queryByRole("checkbox", { name: "Objective a-pin" })).toBeNull();
+    show({ draft: null });
+    expect(screen.getByRole("checkbox", { name: "Objective a-pin" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Extracts" })).toBe(box);
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, rs, test } from "@rstest/core";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -9,8 +9,13 @@ import { MemoryRouter, Route, Routes, useParams } from "react-router";
 import { fetchMaps } from "../../features/maps/index.js";
 import { fetchQuests } from "../../features/quests/index.js";
 import { fetchTraders } from "../../features/traders/index.js";
+import "../../modules/leaflet-control-groupedlayer.js";
 import { notebookLoaded, photoAdded, photoRestored, photosAllowed } from "../notebook/notebookSlice";
 import { emptyNotebook, type PhotoPlace } from "../notebook/types";
+import { showFloor, shownFloor } from "../pins/floors";
+import PinMessages from "../pins/PinMessages";
+import { pinsLoaded } from "../pins/pinsSlice";
+import { defaultLook, type OwnPin } from "../pins/types";
 import store from "../store";
 import { selectTrackerView } from "../tracker/selectors";
 import { objectiveTicked, pinOverrideSet, trackerLoaded } from "../tracker/trackerSlice";
@@ -50,6 +55,7 @@ const page = {
     map: null as unknown as L.Map,
     layers: null as unknown as HTMLElement,
     companions: [] as Companion[],
+    renders: 0,
     level: rs.fn<(marker: L.Marker) => void>(),
     draw: () => {},
     renew: () => {}, // a new page, and so a new map, in the same tab
@@ -58,7 +64,27 @@ const page = {
     drawPins: (() => {}) as (map: L.Map, mapKey: string) => void,
 };
 
+// The floors of its maps, as maps.json names them.
+const FLOORS: Record<string, string[]> = { customs: ["2nd Floor", "Underground"] };
+
+// As the page does on every map it draws.
+function drawFloors(map: L.Map, mapKey: string) {
+    const control = map.layerControl;
+    for (const { layer } of [...control._layers]) {
+        if (layer.options.layerType === "level") {
+            control.removeLayer(layer);
+            layer.remove();
+        }
+    }
+    for (const name of FLOORS[mapKey] ?? []) {
+        const layer = L.layerGroup();
+        Object.assign(layer.options, { layerType: "level", overlay: true, name });
+        control.addOverlay(layer, name, { groupKey: "Levels", groupName: "Levels" });
+    }
+}
+
 function FakeMapPage(props: { companion: Companion }) {
+    page.renders++;
     const [version, setVersion] = useState(0);
     useEffect(() => {
         page.renew = () => setVersion((old) => old + 1);
@@ -73,18 +99,28 @@ function FakeMap({ companion }: { companion: Companion }) {
     const mapRef = useRef<L.Map>(null);
     useEffect(() => {
         const element = hostRef.current as HTMLDivElement;
-        // jsdom measures everything 0×0, and Leaflet pans a popup into view.
-        Object.defineProperties(element, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
+        // jsdom measures everything 0×0, and Leaflet pans a popup into view. A hidden panel leaves the map
+        // 268px more.
+        Object.defineProperties(element, {
+            clientWidth: { get: () => (document.querySelector(".desktop-panel-closed") ? 1068 : 800) },
+            clientHeight: { value: 600 },
+        });
         // Leaflet doesn't recognize jsdom's SVG by itself.
         const renderer = new L.SVG();
         const map = L.map(element, { crs: L.CRS.Simple, minZoom: 1, maxZoom: 5, renderer }).setView([0, 0], 3);
         renderer.addTo(map);
-        const layers = document.createElement("div");
-        layers.innerHTML = '<input type="checkbox" aria-label="Extracts">';
-        element.append(layers);
-        map.layerControl = { getContainer: () => layers } as unknown as L.GroupedLayers;
+        map.layerControl = L.control
+            .groupedLayers(null, null, {
+                collapsed: false,
+                groupCheckboxes: true,
+                groupsCollapsable: true,
+                exclusiveOptionalGroups: ["Levels"],
+                sortLayers: false,
+            })
+            .addTo(map);
+        map.layerControl.addOverlay(L.layerGroup().addTo(map), "PMC", { groupKey: "Spawns", groupName: "Spawns" });
         mapRef.current = map;
-        Object.assign(page, { map, layers });
+        Object.assign(page, { map, layers: map.layerControl.getContainer() });
         return () => {
             map.setView([1, 1], 3, { animate: false }); // throws on a map that was removed
         };
@@ -93,6 +129,7 @@ function FakeMap({ companion }: { companion: Companion }) {
         page.companions.push(companion);
         page.draw = () => {
             const map = mapRef.current as L.Map;
+            drawFloors(map, currentMap as string);
             map.setView([0, 0], 3, { animate: false });
             companion.onMapDrawn(map, currentMap as string, page.level);
             page.drawPins(map, currentMap as string); // in the same round of effects, like the page's
@@ -176,6 +213,8 @@ beforeEach(() => {
     loadQuests();
     loadMaps();
     store.dispatch(notebookLoaded(emptyNotebook));
+    store.dispatch(pinsLoaded([]));
+    localStorage.clear();
     store.dispatch(photosAllowed());
     invoke.mockReset().mockResolvedValue(undefined);
     rs.stubGlobal(
@@ -218,6 +257,7 @@ async function setup(first: Shown = {}) {
                         }
                     />
                 </Routes>
+                <PinMessages />
             </MemoryRouter>
         </Provider>
     );
@@ -821,4 +861,510 @@ test("when the page redraws a pin, the photo on its way still arrives and shows 
     act(() => void redrawn.openPopup());
     expect(thumbnails()).toHaveLength(1);
     expect(screen.queryByLabelText(FIELD)).toBeNull();
+});
+
+const ownPin = (id: string, more: Partial<OwnPin> = {}): OwnPin => ({
+    ...defaultLook,
+    id,
+    map: "customs",
+    name: `Pin ${id}`,
+    floor: null,
+    spot: { x: 10, z: 10 },
+    ...more,
+});
+const savedPins = () => store.getState().pins.data;
+const drafts = () => store.getState().pins.drafts;
+const loadPins = (...pins: OwnPin[]) => act(() => void store.dispatch(pinsLoaded(pins)));
+const at = (x: number, z: number) => {
+    const point = page.map.latLngToContainerPoint([z, x]);
+    return { clientX: point.x, clientY: point.y };
+};
+const clickMap = (x: number, z: number) => fireEvent.click(container(), at(x, z));
+const rightClickMap = (x: number, z: number) => fireEvent.contextMenu(container(), at(x, z));
+const button = (name: string) => screen.getByRole("button", { name });
+const clickButton = (name: string) => fireEvent.click(button(name));
+const panel = () => within(screen.getByRole("complementary", { name: "Map panel" }));
+const goToPin = (name: string) => fireEvent.click(panel().getByRole("button", { name }));
+const nameField = () => screen.getByLabelText<HTMLInputElement>("Name");
+const typeName = (value: string) => fireEvent.change(nameField(), { target: { value } });
+const form = (title = "New pin") => screen.queryByRole("heading", { name: title });
+const mapPins = () =>
+    [...container().querySelectorAll<HTMLElement>(".desktop-own-pin-marker")].map((element) => element.title).sort();
+const editedPin = () => container().querySelector<HTMLElement>(".desktop-draft-pin");
+const squares = () => container().querySelectorAll(".desktop-draft-square");
+const listed = () => screen.queryAllByRole("button", { name: /^Edit / }).map((each) => each.ariaLabel?.slice(5));
+// Where a place of the map is in the window: its area ends at the window's right side.
+const onScreen = (x: number, z: number) => at(x, z).clientX - page.map.getContainer().clientWidth;
+const setFullScreen = (element: Element | null) => {
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, value: element });
+    fireEvent(document, new Event("fullscreenchange"));
+};
+const hidePanel = () => act(() => void store.dispatch(mapViewChanged({ panelOpen: false })));
+
+test("a pin is made with a click, named and saved, and shows in list and map", async () => {
+    await setup();
+    act(() => showFloor(page.map, "Underground"));
+    clickButton("+ New pin");
+    expect(screen.getByText("Click the map where the pin goes.")).toBeTruthy();
+    clickMap(12, 20);
+    expect(form()).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Quests/ })).toBeNull();
+    expect(editedPin()).toBeTruthy();
+    expect(savedPins()).toEqual([]);
+
+    typeName("Cache");
+    clickButton("Save");
+    expect(form()).toBeNull();
+    expect(editedPin()).toBeNull();
+    expect(listed()).toEqual(["Cache"]);
+    expect(mapPins()).toEqual(["Cache"]);
+    expect(savedPins()).toMatchObject([{ map: "customs", spot: { x: 12, z: 20 }, floor: "Underground" }]);
+    expect(savedPins()[0].id).toMatch(/^[0-9a-f-]{36}$/);
+
+    // The next click on the map is only a click again.
+    clickMap(5, 5);
+    expect(form()).toBeNull();
+});
+
+test("a right click makes a pin there, and none while one is being edited", async () => {
+    await setup();
+    rightClickMap(12, 20);
+    const { customs } = drafts();
+    expect(customs.pin.spot).toEqual({ x: 12, z: 20 });
+    expect(rightClickMap(-5, -5)).toBe(false); // the browser's menu stays away all the same
+    expect(drafts().customs).toBe(customs);
+});
+
+test("a right click answers the question for a place", async () => {
+    await setup();
+    clickButton("+ New pin");
+    rightClickMap(12, 20);
+    expect(drafts().customs.pin.spot).toEqual({ x: 12, z: 20 });
+    clickButton("Cancel");
+    expect(button("+ New pin")).toBeTruthy();
+    clickMap(5, 5);
+    expect(form()).toBeNull();
+});
+
+test("no pin is made in full screen, where its form isn't", async () => {
+    await setup();
+    clickButton("+ New pin");
+    try {
+        setFullScreen(container());
+        clickMap(5, 5);
+        rightClickMap(5, 5);
+        expect(drafts()).toEqual({});
+    } finally {
+        setFullScreen(null);
+    }
+    rightClickMap(5, 5);
+    expect(form()).toBeTruthy();
+});
+
+test("Edit in a popup leaves the full screen for the form", async () => {
+    loadPins(ownPin("a"));
+    await setup();
+    goToPin("Pin a");
+    const exitFullscreen = rs.fn(async () => setFullScreen(null));
+    Object.assign(document, { exitFullscreen });
+    try {
+        setFullScreen(container());
+        fireEvent.click(container().querySelector(".desktop-own-pin-edit") as HTMLElement);
+        await waitFor(() => expect(form("Edit pin")).toBeTruthy());
+        expect(exitFullscreen).toHaveBeenCalledTimes(1);
+    } finally {
+        setFullScreen(null);
+        Reflect.deleteProperty(document, "exitFullscreen");
+    }
+});
+
+test("Cancel leaves the saved pin as it was", async () => {
+    const pin = ownPin("a");
+    loadPins(pin);
+    await setup();
+    clickButton("Edit Pin a");
+    expect(form("Edit pin")).toBeTruthy();
+    expect(mapPins()).toEqual([]); // only the one being edited
+    typeName("Other");
+    clickButton("Circle");
+    expect(squares()).toHaveLength(1);
+    clickButton("Cancel");
+    expect(savedPins()).toEqual([pin]);
+    expect(mapPins()).toEqual(["Pin a"]);
+    expect(squares()).toHaveLength(0);
+
+    clickButton("Edit Pin a");
+    expect(nameField().value).toBe("Pin a");
+    fireEvent.keyDown(nameField(), { key: "Escape" });
+    expect(form("Edit pin")).toBeNull();
+    expect(savedPins()).toEqual([pin]);
+});
+
+test("an unsaved pin waits on its map", async () => {
+    const { show, unmount } = await setup();
+    rightClickMap(12, 20);
+    typeName("On customs");
+    show({ mapKey: "woods" }); // a raid
+    expect(form()).toBeNull();
+    expect(editedPin()).toBeNull();
+    rightClickMap(3, 4);
+    expect(nameField().value).toBe("");
+    typeName("On woods");
+
+    show({ mapKey: "customs" });
+    expect(nameField().value).toBe("On customs");
+    expect(editedPin()).toBeTruthy();
+    unmount(); // another tab
+    await setup();
+    expect(nameField().value).toBe("On customs");
+    clickButton("Save");
+    expect(savedPins()).toMatchObject([{ name: "On customs", map: "customs", spot: { x: 12, z: 20 } }]);
+    expect(drafts().woods.pin).toMatchObject({ name: "On woods", map: "woods", spot: { x: 3, z: 4 } });
+});
+
+test("a redraw keeps the pin being edited", async () => {
+    loadPins(ownPin("a", { group: "Spawns" }), ownPin("b", { floor: "Underground" }));
+    await setup();
+    clickButton("Edit Pin b");
+    expect(shownFloor(page.map)).toBe("Underground");
+    typeName("Route");
+    clickButton("Line");
+    clickMap(20, 20);
+    act(() => page.draw());
+    expect(shownFloor(page.map)).toBe("Underground");
+    expect(nameField().value).toBe("Route");
+    expect(container().querySelectorAll(".desktop-draft-pin")).toHaveLength(1);
+    expect(mapPins()).toEqual(["Pin a"]);
+    clickMap(30, 20);
+    clickButton("Save");
+    expect(savedPins()[1]).toMatchObject({
+        name: "Route",
+        shape: {
+            kind: "line",
+            points: [
+                { x: 20, z: 20 },
+                { x: 30, z: 20 },
+            ],
+        },
+    });
+});
+
+test("a redraw goes on asking for a place", async () => {
+    await setup();
+    clickButton("+ New pin");
+    act(() => page.draw());
+    clickMap(12, 20);
+    expect(drafts().customs.pin.spot).toEqual({ x: 12, z: 20 });
+});
+
+test("variants of a map share their pins", async () => {
+    const { show } = await setup({ mapKey: "factory" });
+    rightClickMap(12, 20);
+    typeName("Stairs");
+    show({ mapKey: "night-factory" });
+    expect(nameField().value).toBe("Stairs");
+    expect(editedPin()).toBeTruthy();
+    clickButton("Save");
+    expect(savedPins()[0].map).toBe("factory");
+    expect(mapPins()).toEqual(["Stairs"]);
+    show({ mapKey: "factory" });
+    expect(listed()).toEqual(["Stairs"]);
+    expect(mapPins()).toEqual(["Stairs"]);
+    show({ mapKey: "customs" });
+    expect(listed()).toEqual([]);
+    expect(mapPins()).toEqual([]);
+});
+
+test("the panel opens for the form and hides again", async () => {
+    await setup();
+    hidePanel();
+    const invalidateSize = rs.spyOn(page.map, "invalidateSize");
+    rightClickMap(12, 20);
+    expect(form()).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /(Hide|Show) panel/ })).toBeNull();
+    expect(store.getState().views.data.map.panelOpen).toBe(false);
+    expect(invalidateSize).toHaveBeenCalledTimes(1);
+    clickButton("Save");
+    expect(form()).toBeNull();
+    expect(button("Show panel")).toBeTruthy();
+    expect(store.getState().views.data.map.panelOpen).toBe(false);
+    expect(invalidateSize).toHaveBeenCalledTimes(2);
+});
+
+test("the map stays where it is on the screen while the panel comes and goes", async () => {
+    await setup();
+    hidePanel();
+    const before = onScreen(12, 20);
+    rightClickMap(12, 20);
+    expect(page.map.getSize().x).toBe(800);
+    expect(onScreen(12, 20)).toBeCloseTo(before);
+    clickButton("Cancel");
+    expect(page.map.getSize().x).toBe(1068);
+    expect(onScreen(12, 20)).toBeCloseTo(before);
+});
+
+test("a pin made where the panel opens stays in sight", async () => {
+    await setup();
+    hidePanel();
+    const [x, z] = [page.map.containerPointToLatLng([100, 300]).lng, 0];
+    rightClickMap(x, z);
+    expect(at(x, z).clientX).toBeGreaterThanOrEqual(34);
+    expect(at(x, z).clientX).toBeLessThan(60);
+});
+
+test("a pan under way doesn't take a new pin out of sight", async () => {
+    await setup();
+    hidePanel();
+    page.map.setMaxBounds([
+        [-100, -100],
+        [100, 100],
+    ]);
+    act(() => void page.map.setView([-30, -30], 3, { animate: true })); // to the player
+    await pause(50);
+    rightClickMap(12, 20);
+    const before = onScreen(12, 20);
+    await pause(400);
+    expect(onScreen(12, 20)).toBeCloseTo(before);
+});
+
+test("nor does the map on its way back inside its bounds", async () => {
+    await setup();
+    hidePanel();
+    act(() => {
+        page.map.setMaxBounds([
+            [-100, -50],
+            [100, 400],
+        ]);
+    });
+    await pause(50);
+    rightClickMap(12, 20);
+    const before = onScreen(12, 20);
+    await pause(400);
+    expect(onScreen(12, 20)).toBeCloseTo(before);
+    expect(at(12, 20).clientX).toBeGreaterThan(0);
+});
+
+test("coming back to a map with an unsaved pin leaves the whole map in view", async () => {
+    const { show } = await setup();
+    hidePanel();
+    rightClickMap(12, 20);
+    show({ mapKey: "woods" });
+    expect(page.map.getCenter().lng).toBeCloseTo(0);
+    show({ mapKey: "customs" });
+    expect(page.map.getSize().x).toBe(800);
+    expect(page.map.getCenter().lng).toBeCloseTo(0);
+});
+
+test("✎ on a pin out of view brings it into view, one in view stays where it is", async () => {
+    loadPins(ownPin("far", { spot: { x: 200, z: 100 } }), ownPin("near"));
+    await setup();
+    clickButton("Edit Pin near");
+    expect(page.map.getCenter().lng).toBeCloseTo(0);
+    clickButton("Cancel");
+    clickButton("Edit Pin far");
+    expect(page.map.getCenter()).toMatchObject({ lat: 100, lng: 200 });
+});
+
+test("a pin in the list is gone to", async () => {
+    loadPins(ownPin("a", { spot: { x: 200, z: 100 }, floor: "Underground" }));
+    await setup();
+    goToPin("Pin a");
+    expect(page.map.getCenter().lng).toBeCloseTo(200);
+    expect(shownFloor(page.map)).toBe("Underground");
+    expect(popup()?.textContent).toContain("Pin a");
+    fireEvent.click(container().querySelector(".desktop-own-pin-edit") as HTMLElement);
+    expect(nameField().value).toBe("Pin a");
+});
+
+test("another pin's Edit doesn't throw away the one being edited", async () => {
+    loadPins(ownPin("a"), ownPin("b", { spot: { x: 20, z: 20 } }));
+    await setup();
+    clickButton("Edit Pin a");
+    typeName("Half done");
+    fireEvent.click(container().querySelector(".desktop-own-pin-marker") as HTMLElement);
+    expect(popup()?.textContent).toContain("Pin b");
+    fireEvent.click(container().querySelector(".desktop-own-pin-edit") as HTMLElement);
+    expect(nameField().value).toBe("Half done");
+    expect(container().classList.contains("desktop-pin-editing")).toBe(true); // hides that button
+    clickButton("Cancel");
+    expect(container().classList.contains("desktop-pin-editing")).toBe(false);
+});
+
+test("the floor chosen in the form is shown on the map", async () => {
+    await setup();
+    rightClickMap(12, 20);
+    fireEvent.change(screen.getByLabelText("Floor"), { target: { value: "2nd Floor" } });
+    expect(shownFloor(page.map)).toBe("2nd Floor");
+    fireEvent.change(screen.getByLabelText("Floor"), { target: { value: "" } });
+    expect(shownFloor(page.map)).toBeNull();
+
+    // The player can look at another one meanwhile.
+    act(() => showFloor(page.map, "Underground"));
+    typeName("Cellar");
+    expect(shownFloor(page.map)).toBe("Underground");
+    expect(drafts().customs.pin.floor).toBeNull();
+});
+
+test("a pin saved into a row that is turned off shows", async () => {
+    loadPins(ownPin("a"));
+    await setup();
+    fireEvent.click(page.layers.querySelector('[data-key="Customized"] .leaflet-control-layers-selector') as Element);
+    expect(mapPins()).toEqual([]);
+    rightClickMap(12, 20);
+    clickButton("Save");
+    expect(mapPins()).toEqual(["Pin", "Pin a"]);
+});
+
+test("a new circle is 60 pixels big on the screen", async () => {
+    await setup();
+    rightClickMap(0, 0);
+    clickButton("Circle");
+    expect(drafts().customs.pin.shape).toEqual({ kind: "circle", radius: 7.5 }); // 8 pixels per meter
+    clickButton("Cancel");
+    act(() => {
+        Object.assign(page.map.options, { maxZoom: 8 });
+        page.map.setView([0, 0], 7, { animate: false });
+    });
+    rightClickMap(0, 0);
+    clickButton("Circle");
+    expect(drafts().customs.pin.shape).toEqual({ kind: "circle", radius: 1 });
+});
+
+test("changes in the form and on the map add up, also when they come together", async () => {
+    await setup();
+    rightClickMap(0, 0);
+    clickButton("Line");
+    act(() => {
+        typeName("Route");
+        clickMap(20, 20);
+        clickMap(30, 20);
+    });
+    expect(drafts().customs.drawing?.points).toHaveLength(2);
+    expect(drafts().customs.pin.name).toBe("Route");
+    expect(nameField().value).toBe("Route");
+});
+
+test("typing in the form draws neither the page nor the saved pins again", async () => {
+    loadPins(ownPin("a"), ownPin("b"));
+    await setup();
+    clickButton("Edit Pin b");
+    const saved = container().querySelector(".desktop-own-pin-marker");
+    const edited = editedPin();
+    const { renders } = page;
+    typeName("R");
+    typeName("Ro");
+    fireEvent.click(button("Circle"));
+    fireEvent.change(screen.getByLabelText("Opacity"), { target: { value: "40" } });
+    expect(page.renders).toBe(renders);
+    expect(page.companions).toHaveLength(1);
+    expect(container().querySelector(".desktop-own-pin-marker")).toBe(saved);
+    expect(editedPin()).toBe(edited);
+    expect(container().querySelector(".desktop-draft-shape")?.getAttribute("stroke-opacity")).toBe("0.4");
+});
+
+test("going to another map gives up asking for a place", async () => {
+    const { show } = await setup();
+    clickButton("+ New pin");
+    show({ mapKey: "woods" });
+    expect(button("+ New pin")).toBeTruthy();
+    clickMap(5, 5);
+    show({ mapKey: "customs" });
+    expect(button("+ New pin")).toBeTruthy();
+    clickMap(5, 5);
+    expect(drafts()).toEqual({});
+});
+
+test("giving up asking leaves the map as it was", async () => {
+    await setup();
+    for (const giveUp of [() => clickButton("Cancel"), () => fireEvent.keyDown(document.body, { key: "Escape" })]) {
+        clickButton("+ New pin");
+        giveUp();
+        expect(button("+ New pin")).toBeTruthy();
+        clickMap(5, 5);
+        expect(drafts()).toEqual({});
+    }
+});
+
+test("no pin can be made before the map is drawn", async () => {
+    page.slow = true;
+    await setup();
+    expect((button("+ New pin") as HTMLButtonElement).disabled).toBe(true);
+    rightClickMap(5, 5);
+    expect(drafts()).toEqual({});
+    act(() => page.draw());
+    expect((button("+ New pin") as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("deleting from the form offers Undo, which brings the pin back on the map", async () => {
+    loadPins(ownPin("a"), ownPin("b"));
+    await setup();
+    clickButton("Edit Pin a");
+    typeName("Not kept");
+    clickButton("Delete");
+    expect(form("Edit pin")).toBeNull();
+    expect(mapPins()).toEqual(["Pin b"]);
+    expect(listed()).toEqual(["Pin b"]);
+    expect(screen.getByText("Pin deleted")).toBeTruthy();
+    clickButton("Undo");
+    expect(mapPins()).toEqual(["Pin a", "Pin b"]);
+    expect(listed()).toEqual(["Pin a", "Pin b"]);
+});
+
+test("replacing the progress in the middle of an edit closes the form", async () => {
+    loadPins(ownPin("a"));
+    await setup();
+    clickButton("Edit Pin a");
+    clickButton("Line");
+    clickMap(20, 20);
+    loadPins(ownPin("c"));
+    expect(form("Edit pin")).toBeNull();
+    expect(editedPin()).toBeNull();
+    expect(mapPins()).toEqual(["Pin c"]);
+    clickMap(30, 30);
+    expect(drafts()).toEqual({});
+});
+
+test("a change on its way when the edit ends doesn't bring it back", async () => {
+    await setup();
+    rightClickMap(0, 0);
+    clickButton("Line");
+    act(() => {
+        store.dispatch(pinsLoaded([]));
+        clickMap(20, 20); // before React took the drawing off the map
+    });
+    expect(drafts()).toEqual({});
+    expect(form()).toBeNull();
+});
+
+test("leaving the tab in the middle of a drawing frees the map without an error", async () => {
+    loadPins(ownPin("a"));
+    const { unmount } = await setup();
+    rightClickMap(0, 0);
+    clickButton("Area");
+    clickMap(20, 20);
+    const remove = rs.spyOn(page.map, "remove");
+    const { customs } = drafts();
+    unmount();
+    await pause(50);
+    expect(remove).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(drafts().customs).toBe(customs);
+});
+
+test("a new map in the same tab has the pins, and the old one lets go of them before it is freed", async () => {
+    loadPins(ownPin("a"));
+    await setup();
+    rightClickMap(0, 0);
+    const old = page.map;
+    const removeOld = rs.spyOn(old, "remove").mockImplementation(() => {
+        expect(old.getContainer().querySelectorAll(".desktop-own-pin-marker, .desktop-draft-pin")).toHaveLength(0);
+        return old;
+    });
+    act(() => page.renew());
+    await pause(5);
+    expect(removeOld).toHaveBeenCalledTimes(1);
+    expect(mapPins()).toEqual(["Pin a"]);
+    expect(editedPin()).toBeTruthy();
+    removeOld.mockRestore();
+    old.remove();
 });

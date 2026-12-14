@@ -4,6 +4,9 @@ import { useDispatch, useSelector } from "react-redux";
 import useMapsData from "../../features/maps/index.js";
 import useQuestsData from "../../features/quests/index.js";
 import { dataState, type FetchStatus } from "../fir/data-state";
+import MyPins from "../pins/MyPins";
+import PinForm from "../pins/PinForm";
+import type { OwnPinsControl } from "../pins/use-own-pins";
 import { mapIndex } from "../quests/quest-maps";
 import Section from "../shell/Section";
 import type { DesktopDispatch, DesktopRootState } from "../store";
@@ -18,12 +21,13 @@ import "./map-panel.css";
 type Props = {
     mapKey: string; // the shown map, a variant included
     layers: HTMLElement | null; // the layer control's element
+    ownPins: OwnPinsControl;
     onShowPins: (objectiveId: string) => void;
 };
 
 const toggled = (keys: string[], key: string) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]);
 
-export default function MapPanel({ mapKey, layers, onShowPins }: Props) {
+export default function MapPanel({ mapKey, layers, ownPins, onShowPins }: Props) {
     const dispatch = useDispatch<DesktopDispatch>();
     const { data: quests, status: questsStatus } = useQuestsData() as {
         data: PanelSourceQuest[];
@@ -71,6 +75,23 @@ export default function MapPanel({ mapKey, layers, onShowPins }: Props) {
         collapsed: collapsed.includes(key),
         onToggle: () => dispatch(mapViewChanged({ collapsed: toggled(collapsed, key) })),
     });
+
+    // The pin being edited has the panel for itself, whatever the player chose about it.
+    if (ownPins.draft) {
+        return (
+            <aside className="desktop-panel" aria-label="Map panel">
+                <PinForm
+                    draft={ownPins.draft}
+                    floors={ownPins.floors}
+                    newRadius={ownPins.newRadius}
+                    onChange={ownPins.change}
+                    onSave={ownPins.save}
+                    onCancel={ownPins.cancel}
+                    onDelete={ownPins.remove}
+                />
+            </aside>
+        );
+    }
 
     return (
         <aside className={`desktop-panel${panelOpen ? "" : " desktop-panel-closed"}`} aria-label="Map panel">
@@ -123,6 +144,17 @@ export default function MapPanel({ mapKey, layers, onShowPins }: Props) {
                                 ))}
                             </>
                         )}
+                    </Section>
+                    <Section title="My pins" count={String(ownPins.pins.length)} {...sectionProps("pins")}>
+                        <MyPins
+                            pins={ownPins.pins}
+                            asking={ownPins.asking}
+                            canMake={ownPins.ready}
+                            onNew={ownPins.ask}
+                            onGiveUp={ownPins.giveUp}
+                            onGoTo={ownPins.goTo}
+                            onEdit={ownPins.edit}
+                        />
                     </Section>
                     <Section title="Layers" count="" {...sectionProps("layers")}>
                         {layers && <LayersHost element={layers} />}

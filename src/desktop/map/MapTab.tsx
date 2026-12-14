@@ -6,6 +6,10 @@ import { useSelector, useStore } from "react-redux";
 import Loading from "../../components/loading/index.jsx";
 import useMapsData from "../../features/maps/index.js";
 import useQuestsData from "../../features/quests/index.js";
+import { toLatLng } from "../pins/shape-geometry";
+import type { Spot } from "../pins/types";
+import { useOwnPins } from "../pins/use-own-pins";
+import { baseMapKey } from "../quests/quest-maps";
 import { objectivePins, type PinObjective } from "../quests/quest-pins";
 import type { DesktopRootState } from "../store";
 import { objectiveTicked, pinOverrideSet } from "../tracker/trackerSlice";
@@ -22,9 +26,12 @@ import {
 } from "./pin-popup";
 import "./map-panel.css";
 
-const MapPage = React.lazy(() => import("../../pages/map/index.jsx"));
+// Both stay as they are while a pin is edited, which renders the tab with every key typed.
+const MapPage = React.memo(React.lazy(() => import("../../pages/map/index.jsx")));
+const Photos = React.memo(PinPhotos);
 
 const MESSAGE_MS = 6000;
+const IN_SIGHT = 40; // px from the map's edge to a pin, at least
 
 export type PinFocus = { objectiveId: string; token: string }; // a new token asks again, even for the same objective
 
@@ -49,6 +56,26 @@ function freeLater(map: L.Map) {
     });
 }
 
+// The panel came or went at the map's left. Leaflet would keep the middle in the middle; this keeps
+// everything where it was on the screen. A `spot` the panel would cover moves beside it.
+function keepInPlace(map: L.Map, spot: Spot | null) {
+    const taken = map.getSize().x - map.getContainer().clientWidth;
+    if (taken === 0) {
+        return;
+    }
+    // Without its bounds meanwhile, or Leaflet would begin a pan back inside them, and that would win.
+    const bounds = map.options.maxBounds;
+    map.setMaxBounds(null);
+    map.stop(); // a pan to the player would win too
+    map.invalidateSize({ animate: false, pan: false });
+    const left = spot ? map.latLngToContainerPoint(toLatLng(spot)).x - IN_SIGHT : taken;
+    map.panBy([Math.min(taken, left), 0], { animate: false });
+    if (bounds) {
+        map.panInsideBounds(bounds, { animate: false });
+        map.setMaxBounds(bounds);
+    }
+}
+
 export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props) {
     const store = useStore<DesktopRootState>();
     const quests = (useQuestsData() as { data: FocusQuest[] }).data;
@@ -56,6 +83,7 @@ export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props
     const ticked = useSelector((root: DesktopRootState) => root.tracker.data.ticked);
     const panelOpen = useSelector((root: DesktopRootState) => root.views.data.map.panelOpen);
     const [drawn, setDrawn] = useState<DrawnMap | null>(null);
+    const ownPins = useOwnPins(drawn, mapKey);
 
     // What "Undo" takes back. Once the tick is gone, whoever took it, the message is no longer true.
     const [done, setDone] = useState<Done | null>(null);
@@ -71,12 +99,17 @@ export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props
     // The page never frees its Leaflet map, and each one keeps thousands of elements. In a ref: the state
     // above may never be set when the tab closes right after a map was drawn.
     const mapRef = useRef<L.Map | null>(null);
+    const oldMapsRef = useRef<L.Map[]>([]);
+    const freeOldMaps = useCallback(() => oldMapsRef.current.splice(0).forEach(freeLater), []);
+    // Once every effect of this tab has let go of them.
+    useEffect(freeOldMaps, [drawn, freeOldMaps]);
     useEffect(
         () => () => {
-            if (mapRef.current) freeLater(mapRef.current);
+            if (mapRef.current) oldMapsRef.current.push(mapRef.current);
             mapRef.current = null;
+            freeOldMaps();
         },
-        [],
+        [freeOldMaps],
     );
 
     const onOpenQuestRef = useRef(onOpenQuest);
@@ -105,7 +138,7 @@ export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props
     }));
     const [companion] = useState(() => ({
         onMapDrawn: (map: L.Map, drawnKey: string, showLevelOf: DrawnMap["showLevelOf"]) => {
-            if (mapRef.current && mapRef.current !== map) freeLater(mapRef.current);
+            if (mapRef.current && mapRef.current !== map) oldMapsRef.current.push(mapRef.current);
             mapRef.current = map;
             setDrawn({ map, mapKey: drawnKey, showLevelOf });
         },
@@ -123,6 +156,18 @@ export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props
     useEffect(() => {
         drawn?.map.invalidateSize({ animate: false });
     }, [drawn, panelOpen]);
+
+    // A hidden panel opens for the form and goes again with it.
+    const openForForm = ownPins.draft !== null && !panelOpen;
+    useEffect(() => {
+        if (drawn?.mapKey === mapKey) {
+            const { drafts } = store.getState().pins;
+            keepInPlace(drawn.map, drafts[baseMapKey(mapKey)]?.pin.spot ?? null);
+        } else {
+            // On its way to another map, which the page has already put in the middle.
+            drawn?.map.invalidateSize({ animate: false });
+        }
+    }, [openForForm, drawn, mapKey, store]);
 
     // The page builds its popups before they open, so their boxes may show an old tick.
     useEffect(() => {
@@ -172,10 +217,11 @@ export default function MapTab({ mapKey, focus, onShowPins, onOpenQuest }: Props
     return (
         <div className="desktop-map">
             {/* Its effects run before the ones above, so the pins gone to are watched from the start. */}
-            {drawn && <PinPhotos map={drawn.map} mapKey={mapKey} />}
+            {drawn && <Photos map={drawn.map} mapKey={mapKey} />}
             <MapPanel
                 mapKey={mapKey}
                 layers={drawn?.map.layerControl.getContainer() ?? null}
+                ownPins={ownPins}
                 onShowPins={(objectiveId) => onShowPins([mapKey], objectiveId)}
             />
             <div className="desktop-map-area">
