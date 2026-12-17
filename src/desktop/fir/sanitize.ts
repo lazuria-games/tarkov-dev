@@ -14,5 +14,9 @@ export function sanitizeFirData(raw: unknown): FirData {
         owned: positiveWholeEntries(raw.owned),
         showNonFir: typeof raw.showNonFir === "boolean" ? raw.showNonFir : false,
         categories: sanitizeLabelSet(raw.categories),
+        rules: {},
+        ignoredQuests: Array.isArray(raw.ignoredQuests)
+            ? [...new Set(raw.ignoredQuests.filter((id): id is string => typeof id === "string" && id !== ""))]
+            : [],
     };
 }

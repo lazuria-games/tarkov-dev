@@ -22,7 +22,7 @@ const QUESTS: FirQuest[] = [
         id: "A",
         name: "A name",
         factionName: "USEC",
-        trader: { name: "Prapor" },
+        trader: { id: "t-prapor", name: "Prapor" },
         objectives: [
             give("o1", ["bolts"], 3),
             { id: "o1f", type: "findItem", foundInRaid: true, count: 3, items: [{ id: "bolts" }] },
@@ -93,6 +93,8 @@ const fir = (extra: Partial<FirData> = {}): FirData => ({
     owned: {},
     showNonFir: false,
     categories: emptyLabelSet,
+    rules: {},
+    ignoredQuests: [],
     ...extra,
 });
 const rows = (data: FirData, search?: string, items: FirItem[] = ITEMS) =>
@@ -209,4 +211,40 @@ test("clampOwned", () => {
     expect(clampOwned(-2, 3)).toBe(0);
     expect(clampOwned("x", 3)).toBe(0);
     expect(clampOwned(1.7, 3)).toBe(1);
+});
+
+test("quest sources carry their quest and trader", () => {
+    const o1 = row(fir(), "item:bolts")?.sources.find((s) => s.id === "o1");
+    expect(o1?.origin).toEqual({
+        kind: "quest",
+        questId: "A",
+        questName: "A name",
+        traderId: "t-prapor",
+        traderName: "Prapor",
+    });
+    const d = rows(fir())
+        .flatMap((r) => r.sources)
+        .find((s) => s.id === "o5");
+    expect(d?.origin).toEqual({ kind: "quest", questId: "B", questName: "B name", traderId: "", traderName: "Skier" });
+});
+
+test("hideout sources carry their station and level", () => {
+    const fan = rows(fir({ showNonFir: true })).find((r) => r.key === "nonFir:fan");
+    const vents2 = fan?.sources.find((s) => s.id === "vents-2-0");
+    expect(vents2?.origin).toEqual({ kind: "hideout", stationId: "vents", stationName: "Vents", level: 2 });
+});
+
+test("an ignored quest's needs drop out", () => {
+    const list = rows(fir({ ignoredQuests: ["A"] }));
+    const sources = list.flatMap((r) => r.sources);
+    expect(sources.some((s) => s.origin.kind === "quest" && s.origin.questId === "A")).toBe(false);
+    expect(list.some((r) => r.key === "anyOf:o4")).toBe(false);
+    expect(row(fir({ ignoredQuests: ["A"] }), "item:bolts")?.sources.map((s) => s.id)).toEqual(["o5", "gen-1-0"]);
+});
+
+test("owned counts of an ignored quest come back when restored", () => {
+    const owned = { o1: 2 };
+    expect(row(fir({ owned, ignoredQuests: ["A"] }), "item:bolts")?.have).toBe(0);
+    const bolts = row(fir({ owned, ignoredQuests: [] }), "item:bolts");
+    expect(bolts?.sources.find((s) => s.id === "o1")?.owned).toBe(2);
 });

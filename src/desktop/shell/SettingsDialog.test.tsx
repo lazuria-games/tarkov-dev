@@ -50,6 +50,8 @@ const current: Pick<PersistedFile, "tracker" | "fir" | "notes" | "photos" | "pin
         owned: { "req-1": 3, "req-2": 1, "req-3": 0 },
         showNonFir: false,
         categories: emptyLabelSet,
+        rules: {},
+        ignoredQuests: [],
     },
     notes: { q1: "Bring the **key**" },
     photos: [photo(1), photo(2)],

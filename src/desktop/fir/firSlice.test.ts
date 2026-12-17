@@ -11,6 +11,8 @@ import {
     itemCategoryRenamed,
     itemCategoryToggled,
     ownedSet,
+    questIgnored,
+    questRestored,
 } from "./firSlice";
 import { emptyFirData } from "./types";
 
@@ -53,4 +55,13 @@ test("deleting an item category keeps the owned counts", () => {
     state = firReducer(state, itemCategoryDeleted("c1"));
     expect(state.data.owned).toEqual({ r: 2 });
     expect(state.data.categories).toEqual({ labels: [], assigned: {} });
+});
+
+test("ignores a quest once and restores it", () => {
+    const labelled = firReducer(start, itemCategoryCreated({ id: "c", name: "Now" }));
+    const once = firReducer(firReducer(labelled, questIgnored("A")), questIgnored("A"));
+    expect(once.data.ignoredQuests).toEqual(["A"]);
+    expect(once.data.owned).toEqual(labelled.data.owned);
+    expect(once.data.categories).toEqual(labelled.data.categories);
+    expect(firReducer(once, questRestored("A")).data.ignoredQuests).toEqual([]);
 });

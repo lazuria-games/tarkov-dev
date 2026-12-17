@@ -25,15 +25,24 @@ export type FirData = {
     owned: Record<string, number>;
     showNonFir: boolean;
     categories: LabelSet; // the player's item categories, assigned per item id or FIR row key
+    rules: Record<string, unknown[]>; // per category id: the includes that add items to it
+    ignoredQuests: string[]; // quest ids left out of the FIR page only
 };
-export const emptyFirData: FirData = { built: {}, owned: {}, showNonFir: false, categories: emptyLabelSet };
+export const emptyFirData: FirData = {
+    built: {},
+    owned: {},
+    showNonFir: false,
+    categories: emptyLabelSet,
+    rules: {},
+    ignoredQuests: [],
+};
 
 // The fields read from the store's quests (useQuestsData).
 export type FirQuest = {
     id: string;
     name: string;
     factionName: string;
-    trader: { name?: string };
+    trader: { id?: string; name?: string };
     objectives: {
         id: string;
         type: string;
@@ -54,6 +63,11 @@ export type FirItem = {
     handbookCategories?: { id: string }[]; // most specific first
 };
 
+// Where a need comes from.
+export type FirOrigin =
+    | { kind: "quest"; questId: string; questName: string; traderId: string; traderName: string }
+    | { kind: "hideout"; stationId: string; stationName: string; level: number };
+
 export type FirSource = {
     id: string; // objective id or hideout requirement id: the owned-count key
     kind: "quest" | "hideout";
@@ -61,6 +75,7 @@ export type FirSource = {
     need: number;
     owned: number; // the stored count, capped at need
     conditions: string[];
+    origin: FirOrigin;
 };
 
 export type FirRow = {
@@ -73,4 +88,5 @@ export type FirRow = {
     have: number;
     sources: FirSource[];
     itemIds: string[]; // the items the row accepts: one for an "item" row
+    part?: string; // the source id when the row is one origin's part of an item
 };

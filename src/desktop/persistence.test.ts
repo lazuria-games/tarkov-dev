@@ -96,8 +96,8 @@ test("a progress file that can't be read is refused, never replaced by defaults"
 });
 
 test("a newer progress file is refused with the import's wording", async () => {
-    tauri.stored = '{"version":7,"settings":{"logsDir":"D:\\\\Logs"}}';
-    await expect(loadPersisted()).rejects.toThrow("Made by a newer version of the app (file version 7).");
+    tauri.stored = '{"version":8,"settings":{"logsDir":"D:\\\\Logs"}}';
+    await expect(loadPersisted()).rejects.toThrow("Made by a newer version of the app (file version 8).");
     await expect(loadPersisted()).rejects.toMatchObject({ kind: "newer" });
 });
 
@@ -169,6 +169,8 @@ test("round trip", () => {
             owned: { r: 3 },
             showNonFir: true,
             categories: { labels: [{ id: "c1", name: "Ammo" }], assigned: { bolts: ["c1"] } },
+            rules: {},
+            ignoredQuests: ["q9"],
         },
         views: {
             quests: {
@@ -194,7 +196,7 @@ test("round trip", () => {
 
 test("file format", () => {
     expect(JSON.parse(serializePersisted(defaults))).toEqual({
-        version: 6,
+        version: 7,
         settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
         tracker: emptyTrackerData,
         fir: emptyFirData,
@@ -234,6 +236,16 @@ test("keeps owned counts above any need", () => {
     expect(parsePersisted(text).fir.owned).toEqual({ r: 99 });
 });
 
+test("a version 6 fir part gets no rules and no ignored quests", () => {
+    const text = JSON.stringify({ version: 6, settings: {}, fir: { owned: { r: 1 } } });
+    expect(parsePersisted(text).fir).toEqual({ ...emptyFirData, owned: { r: 1 }, rules: {}, ignoredQuests: [] });
+});
+
+test("keeps each ignored quest once", () => {
+    const text = JSON.stringify({ version: 7, settings: {}, fir: { ignoredQuests: ["A", "A", 3, ""] } });
+    expect(parsePersisted(text).fir.ignoredQuests).toEqual(["A"]);
+});
+
 test("drops malformed fir fields", () => {
     const text = JSON.stringify({
         version: 3,
@@ -256,8 +268,8 @@ test("rejects a file that isn't the app's", () => {
 });
 
 test("rejects a newer version", () => {
-    expect(() => parseProgressFile('{"version":7,"settings":{}}')).toThrow(
-        "Made by a newer version of the app (file version 7).",
+    expect(() => parseProgressFile('{"version":8,"settings":{}}')).toThrow(
+        "Made by a newer version of the app (file version 8).",
     );
 });
 
@@ -310,7 +322,14 @@ test("a version 3 file keeps everything and starts without labels", () => {
             tracked: [],
             groups: { labels: [], assigned: {} },
         },
-        fir: { built: { gen: 2 }, owned: { r: 3 }, showNonFir: true, categories: { labels: [], assigned: {} } },
+        fir: {
+            built: { gen: 2 },
+            owned: { r: 3 },
+            showNonFir: true,
+            categories: { labels: [], assigned: {} },
+            rules: {},
+            ignoredQuests: [],
+        },
         views: defaultViews,
         notes: {},
         photos: [],
@@ -391,7 +410,7 @@ test("only older files are kept, as version 1 when they don't say", async () => 
 });
 
 test("a file that is refused is not copied", async () => {
-    for (const text of ["garbage", "[]", '{"version":7}']) {
+    for (const text of ["garbage", "[]", '{"version":8}']) {
         tauri.stored = text;
         await expect(loadPersisted()).rejects.toBeInstanceOf(ProgressFileError);
     }
@@ -424,7 +443,7 @@ test("a file before version 6 has no pins, and is copied before the first save",
         notes: { q1: "Bring the key" },
         photos: [QUEST_PHOTO],
     });
-    expect(JSON.parse(serializePersisted(file)).version).toBe(6);
+    expect(JSON.parse(serializePersisted(file)).version).toBe(7);
 });
 
 test("pins survive saving, after the photos", () => {

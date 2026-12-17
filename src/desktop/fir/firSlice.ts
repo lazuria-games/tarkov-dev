@@ -38,6 +38,12 @@ const firSlice = createSlice({
             state.data.built = action.payload.built;
             state.data.owned = { ...state.data.owned, ...action.payload.owned };
         },
+        questIgnored(state, action: PayloadAction<string>) {
+            if (!state.data.ignoredQuests.includes(action.payload)) state.data.ignoredQuests.push(action.payload);
+        },
+        questRestored(state, action: PayloadAction<string>) {
+            state.data.ignoredQuests = state.data.ignoredQuests.filter((id) => id !== action.payload);
+        },
         itemCategoryCreated(state, action: PayloadAction<{ id: string; name: string }>) {
             state.data.categories = createLabel(state.data.categories, action.payload.id, action.payload.name);
         },
@@ -69,4 +75,6 @@ export const {
     itemCategoryRenamed,
     itemCategoryDeleted,
     itemCategoryToggled,
+    questIgnored,
+    questRestored,
 } = firSlice.actions;

@@ -70,7 +70,7 @@ export default function FirPage() {
     // While searching every section is open: a match inside a closed one would look like no match.
     const searching = search.trim() !== "";
 
-    const { built, owned, showNonFir, categories } = fir;
+    const { built, owned, showNonFir, categories, ignoredQuests } = fir;
     const rows = useMemo(
         () =>
             ready
@@ -81,12 +81,12 @@ export default function FirPage() {
                           items,
                           statuses: view.statuses,
                           faction,
-                          fir: { built, owned, showNonFir },
+                          fir: { built, owned, showNonFir, ignoredQuests },
                       },
                       search,
                   )
                 : [],
-        [ready, quests, stations, items, view.statuses, faction, built, owned, showNonFir, search],
+        [ready, quests, stations, items, view.statuses, faction, built, owned, showNonFir, ignoredQuests, search],
     );
     const stillNeeded = rows.filter((row) => row.have < row.need).length;
 

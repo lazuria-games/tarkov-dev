@@ -30,10 +30,17 @@ function conditionsText(objective: Objective): string[] {
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
-function questNeeds(quests: FirQuest[], statuses: Map<string, QuestStatus>, faction: Faction): Need[] {
+function questNeeds(
+    quests: FirQuest[],
+    statuses: Map<string, QuestStatus>,
+    faction: Faction,
+    ignored: string[],
+): Need[] {
     const out: Need[] = [];
     for (const quest of [...quests].sort(byName)) {
         if (quest.factionName !== "Any" && quest.factionName !== faction) continue;
+        if (ignored.includes(quest.id)) continue;
+        const traderName = quest.trader.name ?? "Unknown trader";
         const state = statuses.get(quest.id)?.state;
         if (state === "turnedIn" || state === "failed") continue;
         for (const objective of quest.objectives) {
@@ -47,9 +54,16 @@ function questNeeds(quests: FirQuest[], statuses: Map<string, QuestStatus>, fact
                 source: {
                     id: objective.id,
                     kind: "quest",
-                    label: `${quest.name} (${quest.trader.name ?? "Unknown trader"})`,
+                    label: `${quest.name} (${traderName})`,
                     need: objective.count ?? 1,
                     conditions: conditionsText(objective),
+                    origin: {
+                        kind: "quest",
+                        questId: quest.id,
+                        questName: quest.name,
+                        traderId: quest.trader.id ?? "",
+                        traderName,
+                    },
                 },
             });
         }
@@ -75,6 +89,12 @@ function hideoutNeeds(stations: FirStation[], built: FirData["built"]): Need[] {
                         label: `${station.name} level ${level.level}`,
                         need: request.count,
                         conditions: [],
+                        origin: {
+                            kind: "hideout",
+                            stationId: station.id,
+                            stationName: station.name,
+                            level: level.level,
+                        },
                     },
                 });
             }
@@ -95,7 +115,7 @@ export function firRows(
         statuses: Map<string, QuestStatus>;
         faction: Faction;
         // Only these, so a change to the player's categories doesn't rebuild the rows.
-        fir: Pick<FirData, "built" | "owned" | "showNonFir">;
+        fir: Pick<FirData, "built" | "owned" | "showNonFir" | "ignoredQuests">;
     },
     search = "",
 ): FirRow[] {
@@ -114,7 +134,7 @@ export function firRows(
     };
     const groups = new Map<string, Group>();
 
-    const needs = [...questNeeds(quests, statuses, faction), ...hideoutNeeds(stations, fir.built)];
+    const needs = [...questNeeds(quests, statuses, faction, fir.ignoredQuests), ...hideoutNeeds(stations, fir.built)];
     for (const need of needs) {
         if (!need.fir && !fir.showNonFir) continue;
         const single = need.itemIds.length === 1;

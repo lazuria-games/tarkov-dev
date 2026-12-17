@@ -27,12 +27,12 @@ export type PersistedFile = {
 
 export const DEFAULT_LOGS_DIR = "C:\\Battlestate Games\\Escape from Tarkov\\Logs";
 
-const FILE_VERSION = 6;
+const FILE_VERSION = 7;
 
 // Reads the state file's text; anything missing or malformed falls back to the defaults.
 // A version 1 file (Stage 1) has settings only; a version 2 file has no fir part;
 // a file before version 4 has no tracked quests, labels or views; before version 5, no notes or photos;
-// before version 6, no own pins.
+// before version 6, no own pins; before version 7, no category rules, ignored quests or FIR filters.
 export function parsePersisted(text: string | null): PersistedFile {
     const defaults: PersistedFile = {
         settings: { logsDir: DEFAULT_LOGS_DIR, screenshotsDir: null },
