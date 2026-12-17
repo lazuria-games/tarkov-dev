@@ -3,6 +3,7 @@ import type { QuestFilter } from "../quests/quest-list";
 import {
     defaultViews,
     type FirGroupBy,
+    type FirSplit,
     type FirView,
     type GraphView,
     type MapView,
@@ -14,7 +15,8 @@ import {
 
 // Records, not lists: adding a value to a type makes these fail to compile until it is listed here.
 const QUEST_GROUP_BY: Record<QuestGroupBy, true> = { map: true, trader: true, group: true, none: true };
-const FIR_GROUP_BY: Record<FirGroupBy, true> = { category: true, custom: true, none: true };
+const FIR_GROUP_BY: Record<FirGroupBy, true> = { category: true, custom: true, origin: true };
+const FIR_SPLIT: Record<FirSplit, true> = { category: true, origin: true };
 const QUEST_FILTERS: Record<QuestFilter, true> = {
     all: true,
     active: true,
@@ -59,6 +61,8 @@ export function sanitizeViews(raw: unknown): Views {
     };
     const firView: FirView = {
         groupBy: oneOf(FIR_GROUP_BY, fir.groupBy, defaultViews.fir.groupBy),
+        split: oneOf(FIR_SPLIT, fir.split, defaultViews.fir.split),
+        hidden: [...new Set(strings(fir.hidden))],
         collapsed: strings(fir.collapsed),
     };
     const mapView: MapView = {

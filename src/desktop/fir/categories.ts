@@ -92,7 +92,6 @@ export function firSections(
     rows: FirRow[],
     input: { groupBy: FirGroupBy; items: FirItem[]; categories: HandbookCategory[]; custom: LabelSet },
 ): FirSection[] {
-    if (input.groupBy === "none") return rows.length > 0 ? [section("all", "All items", rows)] : [];
     if (input.groupBy === "custom") return byCustom(rows, input.custom);
     return byCategory(rows, input.items, input.categories);
 }

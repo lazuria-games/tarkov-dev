@@ -109,12 +109,6 @@ test("an any-of row is labelled by its key", () => {
     expect(labelTarget(anyOfRow("o4", ["gpu"]))).toBe("anyOf:o4");
 });
 
-test("without grouping there is one list", () => {
-    const rows = [itemRow("bread"), itemRow("gpu")];
-    const sections = firSections(rows, { groupBy: "none", items: ITEMS, categories: CATEGORIES, custom: NO_LABELS });
-    expect(sections.map((s) => [s.key, s.title, names(s.rows)])).toEqual([["all", "All items", ["bread", "gpu"]]]);
-});
-
 test("counts what is still needed", () => {
     const rows = [
         itemRow("gpu", { need: 2, have: 2 }),

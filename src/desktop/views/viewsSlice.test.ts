@@ -23,7 +23,7 @@ test("changes only the given fields", () => {
     expect(next.data.quests).toEqual({ ...defaultViews.quests, groupBy: "trader" });
     expect(next.data.fir).toEqual(defaultViews.fir);
     const fir = viewsReducer(next, firViewChanged({ collapsed: ["cat:keys"] }));
-    expect(fir.data.fir).toEqual({ groupBy: "category", collapsed: ["cat:keys"] });
+    expect(fir.data.fir).toEqual({ ...defaultViews.fir, collapsed: ["cat:keys"] });
     expect(fir.data.quests.groupBy).toBe("trader");
 });
 
@@ -72,7 +72,7 @@ test("keeps valid fields and any non-empty filter string", () => {
             firOnly: true,
         },
         graph: defaultViews.graph,
-        fir: { groupBy: "custom", collapsed: ["a"] },
+        fir: { ...defaultViews.fir, groupBy: "custom", collapsed: ["a"] },
         map: defaultViews.map,
     });
     expect(sanitizeViews({ quests: { map: "" } }).quests.map).toBe("all");
@@ -82,7 +82,7 @@ test("keeps valid fields and any non-empty filter string", () => {
 test("an unknown quest state or fir grouping falls back to the default", () => {
     const views = sanitizeViews({ quests: { state: "gone" }, fir: { groupBy: "gone", collapsed: ["a"] } });
     expect(views.quests.state).toBe(defaultViews.quests.state);
-    expect(views.fir).toEqual({ groupBy: defaultViews.fir.groupBy, collapsed: ["a"] });
+    expect(views.fir).toEqual({ ...defaultViews.fir, collapsed: ["a"] });
 });
 
 test("names from Object.prototype are not valid groupings", () => {
@@ -102,4 +102,25 @@ test("a missing or malformed graph view gives the default", () => {
         expect(sanitizeViews({ graph }).graph).toEqual({ open: true, height: 400 });
     }
     expect(sanitizeViews({ graph: { open: false, height: 250.4 } }).graph).toEqual({ open: false, height: 250 });
+});
+
+test("a saved FIR grouping of none reads as category", () => {
+    expect(sanitizeViews({ fir: { groupBy: "none" } }).fir.groupBy).toBe("category");
+    expect(sanitizeViews({ fir: { groupBy: "origin" } }).fir.groupBy).toBe("origin");
+});
+
+test("the FIR split and filter fall back on their own", () => {
+    expect(sanitizeViews({ fir: {} }).fir).toEqual({
+        groupBy: "category",
+        split: "category",
+        hidden: [],
+        collapsed: [],
+    });
+    expect(sanitizeViews({ fir: { split: "origin", hidden: ["custom:a", 3, "custom:a"] } }).fir).toEqual({
+        groupBy: "category",
+        split: "origin",
+        hidden: ["custom:a"],
+        collapsed: [],
+    });
+    expect(sanitizeViews({ fir: { split: "x", hidden: "x" } }).fir.split).toBe("category");
 });

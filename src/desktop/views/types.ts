@@ -17,8 +17,10 @@ export type GraphView = { open: boolean; height: number }; // of the drawing, in
 // What the graph and the list below it each keep, however the space is shared.
 export const MIN_GRAPH_HEIGHT = 160;
 
-export type FirGroupBy = "category" | "custom" | "none";
-export type FirView = { groupBy: FirGroupBy; collapsed: string[] };
+export type FirGroupBy = "category" | "custom" | "origin";
+export type FirSplit = "category" | "origin"; // how "No category" is split under My category
+// hidden: "handbook:<id>", "custom:<label id>" or "custom:none"
+export type FirView = { groupBy: FirGroupBy; split: FirSplit; hidden: string[]; collapsed: string[] };
 
 export type MapView = { panelOpen: boolean; collapsed: string[] }; // collapsed: panel section keys
 
@@ -35,6 +37,6 @@ export const defaultViews: Views = {
         collapsed: [],
     },
     graph: { open: true, height: 400 },
-    fir: { groupBy: "category", collapsed: [] },
+    fir: { groupBy: "category", split: "category", hidden: [], collapsed: [] },
     map: { panelOpen: true, collapsed: [] },
 };

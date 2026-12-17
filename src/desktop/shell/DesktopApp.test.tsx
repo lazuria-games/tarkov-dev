@@ -110,7 +110,7 @@ const ownPin = (id: string, name: string): OwnPin => ({
     ...defaultLook,
 });
 
-// A version 6 file with something in every part, including the new ones.
+// A version 7 file with something in every part, including the new ones.
 const stored: PersistedFile = {
     settings: { logsDir: "D:\\Logs", screenshotsDir: "E:\\Shots" },
     tracker: {
@@ -123,7 +123,7 @@ const stored: PersistedFile = {
     views: {
         quests: { ...defaultViews.quests, groupBy: "group", map: "customs", collapsed: ["map:woods"] },
         graph: { open: false, height: 250 },
-        fir: { groupBy: "custom", collapsed: ["cat:keys"] },
+        fir: { groupBy: "custom", split: "category", hidden: [], collapsed: ["cat:keys"] },
         map: { panelOpen: false, collapsed: ["layers"] },
     },
     notes: { q1: "Bring the **key**" },
@@ -136,7 +136,7 @@ const replacement: PersistedFile = {
     views: {
         quests: { ...defaultViews.quests, groupBy: "trader", trader: "t1" },
         graph: { open: true, height: 500 },
-        fir: { groupBy: "none", collapsed: [] },
+        fir: { groupBy: "origin", split: "origin", hidden: ["custom:none"], collapsed: [] },
         map: { panelOpen: true, collapsed: [] },
     },
     notes: { q2: "Another computer's" },
@@ -240,7 +240,7 @@ test("a change of view is saved with everything else", async () => {
     });
     await waitFor(() => expect(saved.length).toBeGreaterThan(before), { timeout: 3000 });
     const file = lastSaved();
-    expect(file.version).toBe(6);
+    expect(file.version).toBe(7);
     expect(file.pins).toEqual(stored.pins);
     expect(file.views.quests).toMatchObject({ groupBy: "trader", trader: "t9", map: "customs" });
     expect(file.tracker.tracked).toEqual(["q1"]);
@@ -310,7 +310,7 @@ const unreadable: [string, string | Error, string][] = [
     ["blank text", "  \n", damaged("Not a JSON file.")],
     ["invalid JSON", "garbage", damaged("Not a JSON file.")],
     ["a value that is not an object", "[]", damaged("Not a progress file from this app.")],
-    ["a newer version", serializePersisted(stored).replace('"version": 6', '"version": 7'), NEWER],
+    ["a newer version", serializePersisted(stored).replace('"version": 7', '"version": 8'), NEWER],
     [
         "a failed read",
         new Error("access denied"),
@@ -719,7 +719,7 @@ test("the version 4 file is kept before the first save, effects running twice in
     tauri.invoke = (command, args) => {
         commands.push(command);
         return command === "load_state"
-            ? Promise.resolve(serializePersisted(stored).replace('"version": 6', '"version": 4'))
+            ? Promise.resolve(serializePersisted(stored).replace('"version": 7', '"version": 4'))
             : original(command, args);
     };
     const store = createDesktopStore();

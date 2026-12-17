@@ -184,7 +184,12 @@ test("round trip", () => {
                 collapsed: ["map:woods"],
             },
             graph: { open: false, height: 250 },
-            fir: { groupBy: "custom" as const, collapsed: ["cat:keys"] },
+            fir: {
+                groupBy: "custom" as const,
+                split: "origin" as const,
+                hidden: ["handbook:keys"],
+                collapsed: ["cat:keys"],
+            },
             map: { panelOpen: false, collapsed: ["layers"] },
         },
         notes: {},
@@ -210,7 +215,12 @@ test("file format", () => {
 test("a version 4 file from before the map panel keeps everything", () => {
     const views = { quests: { ...defaultViews.quests, groupBy: "trader" }, fir: { groupBy: "none", collapsed: ["a"] } };
     const loaded = parsePersisted(JSON.stringify({ version: 4, settings: {}, views }));
-    expect(loaded.views).toEqual({ ...defaultViews, ...views, map: { panelOpen: true, collapsed: [] } });
+    expect(loaded.views).toEqual({
+        ...defaultViews,
+        quests: views.quests,
+        fir: { ...defaultViews.fir, collapsed: ["a"] },
+        map: { panelOpen: true, collapsed: [] },
+    });
 });
 
 test("a closed map panel survives saving", () => {
@@ -285,7 +295,10 @@ test("reads an exported file", () => {
         settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         tracker: { ...emptyTrackerData, faction: "USEC" as const },
         fir: { ...emptyFirData, built: { gen: 1 }, owned: { r: 2 }, showNonFir: true },
-        views: { ...defaultViews, fir: { groupBy: "none" as const, collapsed: [] } },
+        views: {
+            ...defaultViews,
+            fir: { groupBy: "origin" as const, split: "origin" as const, hidden: ["custom:none"], collapsed: [] },
+        },
         notes: { q1: "Bring the key" },
         photos: [QUEST_PHOTO],
         pins: [OWN_PIN],
@@ -380,7 +393,7 @@ test("a version 4 file starts without notes and photos", async () => {
         settings: { logsDir: "D:\\Logs", screenshotsDir: null },
         tracker: { ...emptyTrackerData, faction: "BEAR", ticked: ["o1"], tracked: ["q1"] },
         fir: { ...emptyFirData, owned: { r: 2 } },
-        views: { ...defaultViews, fir: { groupBy: "none", collapsed: [] } },
+        views: defaultViews,
         notes: {},
         photos: [],
         pins: [],
