@@ -241,6 +241,13 @@ test("a version 6 fir part gets no rules and no ignored quests", () => {
     expect(parsePersisted(text).fir).toEqual({ ...emptyFirData, owned: { r: 1 }, rules: {}, ignoredQuests: [] });
 });
 
+test("keeps the rules of existing categories only", () => {
+    const categories = { labels: [{ id: "end", name: "End game" }], assigned: {} };
+    const rules = { end: [{ kind: "trader", id: "t" }], gone: [{ kind: "trader", id: "t" }] };
+    const text = JSON.stringify({ version: 7, settings: {}, fir: { categories, rules } });
+    expect(parsePersisted(text).fir.rules).toEqual({ end: [{ kind: "trader", id: "t" }] });
+});
+
 test("keeps each ignored quest once", () => {
     const text = JSON.stringify({ version: 7, settings: {}, fir: { ignoredQuests: ["A", "A", 3, ""] } });
     expect(parsePersisted(text).fir.ignoredQuests).toEqual(["A"]);

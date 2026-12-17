@@ -2,6 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { createLabel, deleteLabel, renameLabel, toggleLabel } from "../labels/labels";
 import { progressImported } from "../tracker/trackerSlice";
+import { addRule, type CategoryRule, removeRule } from "./rules";
 import { emptyFirData, type BuiltLevels, type FirData } from "./types";
 
 export type FirSliceState = {
@@ -38,6 +39,14 @@ const firSlice = createSlice({
             state.data.built = action.payload.built;
             state.data.owned = { ...state.data.owned, ...action.payload.owned };
         },
+        categoryRuleAdded(state, action: PayloadAction<{ labelId: string; rule: CategoryRule }>) {
+            const { labelId, rule } = action.payload;
+            if (!state.data.categories.labels.some((label) => label.id === labelId)) return;
+            state.data.rules = addRule(state.data.rules, labelId, rule);
+        },
+        categoryRuleRemoved(state, action: PayloadAction<{ labelId: string; rule: CategoryRule }>) {
+            state.data.rules = removeRule(state.data.rules, action.payload.labelId, action.payload.rule);
+        },
         questIgnored(state, action: PayloadAction<string>) {
             if (!state.data.ignoredQuests.includes(action.payload)) state.data.ignoredQuests.push(action.payload);
         },
@@ -52,6 +61,7 @@ const firSlice = createSlice({
         },
         itemCategoryDeleted(state, action: PayloadAction<string>) {
             state.data.categories = deleteLabel(state.data.categories, action.payload);
+            delete state.data.rules[action.payload];
         },
         itemCategoryToggled(state, action: PayloadAction<{ targetId: string; labelId: string }>) {
             state.data.categories = toggleLabel(state.data.categories, action.payload.targetId, action.payload.labelId);
@@ -75,6 +85,8 @@ export const {
     itemCategoryRenamed,
     itemCategoryDeleted,
     itemCategoryToggled,
+    categoryRuleAdded,
+    categoryRuleRemoved,
     questIgnored,
     questRestored,
 } = firSlice.actions;

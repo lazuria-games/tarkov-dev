@@ -1,4 +1,5 @@
 import { emptyLabelSet, type LabelSet } from "../labels/types";
+import type { CategoryRules } from "./rules";
 
 // The fields read from the store's hideout stations. The fork's hideout fetch turns each
 // requirement's `attributes` into a list of { name, value }.
@@ -25,7 +26,7 @@ export type FirData = {
     owned: Record<string, number>;
     showNonFir: boolean;
     categories: LabelSet; // the player's item categories, assigned per item id or FIR row key
-    rules: Record<string, unknown[]>; // per category id: the includes that add items to it
+    rules: CategoryRules; // per category id: the includes that add items to it
     ignoredQuests: string[]; // quest ids left out of the FIR page only
 };
 export const emptyFirData: FirData = {

@@ -10,6 +10,8 @@ import {
     itemCategoryDeleted,
     itemCategoryRenamed,
     itemCategoryToggled,
+    categoryRuleAdded,
+    categoryRuleRemoved,
     ownedSet,
     questIgnored,
     questRestored,
@@ -64,4 +66,29 @@ test("ignores a quest once and restores it", () => {
     expect(once.data.owned).toEqual(labelled.data.owned);
     expect(once.data.categories).toEqual(labelled.data.categories);
     expect(firReducer(once, questRestored("A")).data.ignoredQuests).toEqual([]);
+});
+
+test("adds and removes a category's rules without touching its items", () => {
+    const labelled = firReducer(
+        firReducer(start, itemCategoryCreated({ id: "end", name: "End game" })),
+        itemCategoryToggled({ targetId: "gpu", labelId: "end" }),
+    );
+    const rule = { kind: "trader" as const, id: "t-jaeger" };
+    const added = firReducer(labelled, categoryRuleAdded({ labelId: "end", rule }));
+    expect(added.data.rules).toEqual({ end: [rule] });
+    expect(added.data.categories).toEqual(labelled.data.categories);
+    const removed = firReducer(added, categoryRuleRemoved({ labelId: "end", rule }));
+    expect(removed.data.rules).toEqual({});
+    expect(removed.data.categories).toEqual(labelled.data.categories);
+});
+
+test("a rule needs an existing category", () => {
+    const rule = { kind: "trader" as const, id: "t-jaeger" };
+    expect(firReducer(start, categoryRuleAdded({ labelId: "nope", rule })).data.rules).toEqual({});
+});
+
+test("deleting a category deletes its rules", () => {
+    const made = firReducer(start, itemCategoryCreated({ id: "end", name: "End game" }));
+    const ruled = firReducer(made, categoryRuleAdded({ labelId: "end", rule: { kind: "quest", id: "A" } }));
+    expect(firReducer(ruled, itemCategoryDeleted("end")).data.rules).toEqual({});
 });
