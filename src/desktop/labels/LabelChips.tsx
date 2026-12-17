@@ -1,7 +1,7 @@
 import { type SyntheticEvent, memo } from "react";
 import { IconButton } from "@mui/material";
 
-import { labelsOf } from "./labels";
+import { labelsOf, sortedLabels } from "./labels";
 import type { Label } from "./types";
 
 import "./labels.css";
@@ -16,6 +16,8 @@ type Props = {
     // Only this target's ids, not the whole set: a change to another target then leaves this one alone.
     labels: Label[];
     labelIds: string[] | undefined;
+    // Labels a rule gives the target, shown apart; `hint` says which rule.
+    ruleChips?: { id: string; name: string; hint: string }[];
     targetId: string;
     targetName: string;
     noun: LabelNoun;
@@ -28,13 +30,18 @@ const keep = (event: SyntheticEvent) => event.stopPropagation();
 
 // Only the chips and the "+" button. The picker belongs to the page (LabelPicker), so it stays
 // open when this row moves to another section.
-function LabelChips({ labels, labelIds, targetId, targetName, noun, onEdit }: Props) {
+function LabelChips({ labels, labelIds, ruleChips, targetId, targetName, noun, onEdit }: Props) {
     const assigned = labelsOf(labels, labelIds);
 
     return (
         <span className="desktop-label-chips" onClick={keep} onKeyDown={keep} onKeyUp={keep}>
             {assigned.map((item) => (
                 <span key={item.id} className="desktop-label-chip">
+                    {item.name}
+                </span>
+            ))}
+            {sortedLabels(ruleChips ?? []).map((item) => (
+                <span key={item.id} className="desktop-label-chip desktop-label-chip-rule" title={item.hint}>
                     {item.name}
                 </span>
             ))}

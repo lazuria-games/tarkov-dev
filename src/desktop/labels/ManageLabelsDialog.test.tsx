@@ -141,3 +141,12 @@ test("rows stay in place while the dialog is open, new labels go last", () => {
     rerender(<ManageLabelsDialog {...props} set={{ ...set, labels }} />);
     expect(names()).toEqual(["Delete Zed", "Delete Raid night", "Delete Solo", "Delete Duo"]);
 });
+
+test("shows extra content under each label and after the list", () => {
+    renderDialog({
+        renderExtra: (label) => <p>{`Rules of ${label.name}`}</p>,
+        children: <p>Ignored quests</p>,
+    });
+    for (const name of ["Kappa", "Raid night", "Solo"]) expect(screen.getByText(`Rules of ${name}`)).toBeTruthy();
+    expect(screen.getByText("Ignored quests")).toBeTruthy();
+});

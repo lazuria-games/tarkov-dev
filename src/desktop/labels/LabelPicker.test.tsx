@@ -125,3 +125,24 @@ test("focuses the new-label field when there are no labels yet", () => {
     renderPicker({ labels: [], assigned: {} });
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "New group" }));
 });
+
+test("a label a rule gives is ticked, locked and says why", () => {
+    const onToggle = rs.fn();
+    render(
+        <LabelPicker
+            set={set}
+            noun={noun}
+            edit={edit}
+            locked={new Map([["g1", 'From rule "Trader: Jaeger"']])}
+            onToggle={onToggle}
+            onCreate={rs.fn()}
+            onClose={rs.fn()}
+        />,
+    );
+    const kappa = screen.getByRole("checkbox", { name: /Kappa/ }) as HTMLInputElement;
+    expect(kappa.checked).toBe(true);
+    expect(kappa.disabled).toBe(true);
+    expect(screen.getByText('From rule "Trader: Jaeger"')).toBeTruthy();
+    fireEvent.click(kappa);
+    expect(onToggle).not.toHaveBeenCalled();
+});

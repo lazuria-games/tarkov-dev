@@ -14,12 +14,23 @@
     border-radius: 10px;
 }
 
+.desktop-label-chip-rule {
+    font-style: italic;
+    border-style: dashed;
+}
+
 .desktop-label-popover {
     display: flex;
     flex-direction: column;
     gap: 4px;
     min-width: 220px;
     padding: 8px 12px;
+}
+
+.desktop-label-hint {
+    display: block;
+    font-size: 11px;
+    color: #b8b8b8;
 }
 
 .desktop-label-add {
@@ -35,6 +46,10 @@
     gap: 8px;
     align-items: flex-start;
     margin-bottom: 8px;
+}
+
+.desktop-label-extra {
+    flex-basis: 100%;
 }
 
 .desktop-label-confirm {

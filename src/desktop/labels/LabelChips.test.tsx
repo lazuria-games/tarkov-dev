@@ -55,3 +55,21 @@ test("the + button has the page's text colour", () => {
     renderChips();
     expect(plus().className).toContain("MuiIconButton-colorInherit");
 });
+
+test("shows rule-made labels apart, with where they came from", () => {
+    render(
+        <LabelChips
+            labels={labels}
+            labelIds={["g2"]}
+            ruleChips={[{ id: "g1", name: "Kappa", hint: 'From rule "Station level: Lavatory 3"' }]}
+            targetId="q1"
+            targetName="Debut"
+            noun={noun}
+            onEdit={rs.fn()}
+        />,
+    );
+    const chip = screen.getByText("Kappa");
+    expect(chip.className).toBe("desktop-label-chip desktop-label-chip-rule");
+    expect(chip.getAttribute("title")).toBe('From rule "Station level: Lavatory 3"');
+    expect(screen.getByText("Raid night").className).toBe("desktop-label-chip");
+});

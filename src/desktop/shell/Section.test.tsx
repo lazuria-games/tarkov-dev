@@ -43,3 +43,27 @@ test("a locked section is open and its header does nothing", () => {
     fireEvent.click(header);
     expect(onToggle).not.toHaveBeenCalled();
 });
+
+test("an action beside the header does not open or close it", () => {
+    const onToggle = rs.fn();
+    const onAction = rs.fn();
+    render(
+        <Section
+            title="Gunsmith"
+            count="1 still needed"
+            collapsed={false}
+            onToggle={onToggle}
+            action={
+                <button type="button" onClick={onAction}>
+                    Open Gunsmith
+                </button>
+            }
+        >
+            <p>inside</p>
+        </Section>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open Gunsmith" }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Gunsmith/, expanded: true })).toBeTruthy();
+});

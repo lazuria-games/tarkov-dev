@@ -13,6 +13,8 @@ type Props = {
     noun: LabelNoun;
     // The target being edited, or null while the picker is closed.
     edit: LabelEdit | null;
+    // Labels of the target that a rule gives: ticked and locked, with the hint under them.
+    locked?: Map<string, string>;
     onToggle: (targetId: string, labelId: string) => void;
     onCreate: (targetId: string, name: string) => void;
     onClose: () => void;
@@ -20,7 +22,7 @@ type Props = {
 
 // One popover for the whole page. It sits at a fixed place on screen, so it stays open while the
 // rows behind it move between sections.
-export default function LabelPicker({ set, noun, edit, onToggle, onCreate, onClose }: Props) {
+export default function LabelPicker({ set, noun, edit, locked, onToggle, onCreate, onClose }: Props) {
     const open = edit !== null;
     // The last target: the box still shows it while it fades out (MUI unmounts it after that).
     const [shown, setShown] = useState(edit);
@@ -42,19 +44,36 @@ export default function LabelPicker({ set, noun, edit, onToggle, onCreate, onClo
             {shown && (
                 <div key={opening.count} className="desktop-label-popover">
                     <Typography variant="subtitle2">{`${capitalize(noun.many)} of ${shown.targetName}`}</Typography>
-                    {sortedLabels(set.labels).map((item) => (
-                        <FormControlLabel
-                            key={item.id}
-                            label={item.name}
-                            control={
-                                <Checkbox
-                                    size="small"
-                                    checked={(set.assigned[shown.targetId] ?? []).includes(item.id)}
-                                    onChange={() => onToggle(shown.targetId, item.id)}
-                                />
-                            }
-                        />
-                    ))}
+                    {sortedLabels(set.labels).map((item) => {
+                        const hint = locked?.get(item.id);
+                        return (
+                            <FormControlLabel
+                                key={item.id}
+                                label={
+                                    hint ? (
+                                        <span>
+                                            {item.name}
+                                            <span className="desktop-label-hint">{hint}</span>
+                                        </span>
+                                    ) : (
+                                        item.name
+                                    )
+                                }
+                                control={
+                                    <Checkbox
+                                        size="small"
+                                        checked={
+                                            hint !== undefined || (set.assigned[shown.targetId] ?? []).includes(item.id)
+                                        }
+                                        disabled={hint !== undefined}
+                                        onChange={() => {
+                                            if (hint === undefined) onToggle(shown.targetId, item.id);
+                                        }}
+                                    />
+                                }
+                            />
+                        );
+                    })}
                     {set.labels.length === 0 ? <span>{`No ${noun.many} yet.`}</span> : null}
                     <NewLabelField
                         set={set}

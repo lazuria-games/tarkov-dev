@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
 
 import type { LabelNoun } from "./LabelChips";
@@ -18,6 +18,9 @@ type Props = {
     onRename: (id: string, name: string) => void;
     onDelete: (id: string) => void;
     onClose: () => void;
+    // Shown under each label's row, and after the list.
+    renderExtra?: (label: Label) => ReactNode;
+    children?: ReactNode;
 };
 
 function RenameField({ label, set, onRename }: { label: Label; set: LabelSet; onRename: Props["onRename"] }) {
@@ -72,6 +75,8 @@ export default function ManageLabelsDialog({
     onRename,
     onDelete,
     onClose,
+    renderExtra,
+    children,
 }: Props) {
     const [confirming, setConfirming] = useState<string | null>(null);
     // A to Z as of the opening. A rename is saved on blur: if its row moved at once, the click that
@@ -119,9 +124,11 @@ export default function ManageLabelsDialog({
                                 </Button>
                             </div>
                         ) : null}
+                        {renderExtra ? <div className="desktop-label-extra">{renderExtra(label)}</div> : null}
                     </div>
                 ))}
                 <NewLabelField set={set} noun={noun} onCreate={onCreate} />
+                {children}
             </DialogContent>
             <DialogActions>
                 <Button color="inherit" onClick={onClose}>

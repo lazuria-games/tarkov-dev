@@ -55,7 +55,7 @@ export function toggleLabel(set: LabelSet, targetId: string, labelId: string): L
 }
 
 // The order labels are shown in, everywhere: A→Z, ignoring case.
-export function sortedLabels(labels: Label[]): Label[] {
+export function sortedLabels<T extends Label>(labels: T[]): T[] {
     return [...labels].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 

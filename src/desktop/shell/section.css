@@ -16,6 +16,18 @@
     border-bottom: 1px solid #555;
 }
 
+.desktop-section-head {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    border-bottom: 1px solid #555;
+}
+
+.desktop-section-head .desktop-section-header {
+    flex: 1;
+    border-bottom: 0;
+}
+
 .desktop-section-header[aria-disabled="true"] {
     cursor: default;
 }
