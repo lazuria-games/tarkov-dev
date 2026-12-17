@@ -167,11 +167,13 @@ export default function MapPanel({ mapKey, layers, ownPins, onShowPins }: Props)
                         <MyPins
                             pins={ownPins.pins}
                             asking={ownPins.asking}
+                            copying={ownPins.copying}
                             canMake={ownPins.ready}
                             onNew={ownPins.ask}
                             onGiveUp={ownPins.giveUp}
                             onGoTo={ownPins.goTo}
                             onEdit={ownPins.edit}
+                            onCopy={ownPins.copy}
                         />
                     </Section>
                     <Section title="Layers" count="" {...sectionProps("layers")}>

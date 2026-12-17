@@ -51,6 +51,11 @@ path.desktop-off-floor {
     color: #b8b8b8;
 }
 
+.desktop-own-pin-actions {
+    display: flex;
+    gap: 6px;
+}
+
 .desktop-own-pin-edit {
     height: auto;
     padding: 2px 8px;

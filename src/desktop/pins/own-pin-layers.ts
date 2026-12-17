@@ -55,24 +55,33 @@ function drawShape(pin: OwnPin): L.Path | null {
     });
 }
 
-function popupOf(pin: OwnPin, where: string, onEdit: () => void): HTMLElement {
+function popupButton(text: string, onClick: () => void): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "desktop-own-pin-edit";
+    button.textContent = text;
+    button.addEventListener("click", onClick);
+    return button;
+}
+
+function popupOf(pin: OwnPin, where: string, onEdit: () => void, onCopy: () => void): HTMLElement {
     const content = document.createElement("div");
     const name = document.createElement("strong");
     name.textContent = pin.name;
     const place = document.createElement("div");
     place.className = "desktop-own-pin-where";
     place.textContent = where;
-    const edit = document.createElement("button");
-    edit.type = "button";
-    edit.className = "desktop-own-pin-edit";
-    edit.textContent = "Edit";
-    edit.addEventListener("click", onEdit);
-    content.append(name, place, edit);
+    const actions = document.createElement("div");
+    actions.className = "desktop-own-pin-actions";
+    actions.append(popupButton("Edit", onEdit), popupButton("Copy", onCopy));
+    content.append(name, place, actions);
     return content;
 }
 
 // Draws the player's saved pins, in a row of their own in each group of the page's layer control.
-export function showOwnPins(map: L.Map, options: { floors: string[]; onEdit: (id: string) => void }): OwnPinLayers {
+type Options = { floors: string[]; onEdit: (id: string) => void; onCopy: (id: string) => void };
+
+export function showOwnPins(map: L.Map, options: Options): OwnPinLayers {
     const control = map.layerControl;
     const container = control.getContainer();
     for (const { name, zIndex } of [PIN_PANE, SHAPE_PANE]) {
@@ -124,7 +133,14 @@ export function showOwnPins(map: L.Map, options: { floors: string[]; onEdit: (id
         // Before the popup is bound, so that the floor is shown first.
         marker.on("click", () => showItsFloor(one));
         const where = options.floors.length > 0 ? `${group} · ${floorLabel(floor)}` : group;
-        marker.bindPopup(popupOf(pin, where, () => options.onEdit(pin.id)));
+        marker.bindPopup(
+            popupOf(
+                pin,
+                where,
+                () => options.onEdit(pin.id),
+                () => options.onCopy(pin.id),
+            ),
+        );
         one.shape?.on("click", () => {
             showItsFloor(one);
             marker.openPopup();

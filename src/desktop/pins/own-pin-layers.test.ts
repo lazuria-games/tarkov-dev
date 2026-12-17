@@ -13,6 +13,7 @@ const SETTINGS = "savedMapSettings";
 let map: L.Map;
 let layers: OwnPinLayers | null;
 let edited: string[];
+let copied: string[];
 
 beforeEach(() => {
     localStorage.clear();
@@ -40,6 +41,7 @@ beforeEach(() => {
     addPageRow("PMC", "Spawns");
     layers = null;
     edited = [];
+    copied = [];
 });
 
 afterEach(() => {
@@ -69,7 +71,7 @@ const pin = (id: string, more: Partial<OwnPin> = {}): OwnPin => ({
 const inGroup = (id: string, group: PinGroup) => pin(id, { group });
 
 const start = (pins: OwnPin[], floors = FLOORS) => {
-    layers = showOwnPins(map, { floors, onEdit: (id) => edited.push(id) });
+    layers = showOwnPins(map, { floors, onEdit: (id) => edited.push(id), onCopy: (id) => copied.push(id) });
     layers.update(pins, null);
     return layers;
 };
@@ -323,7 +325,7 @@ test("clicking a faded pin shows its floor", () => {
     expect(markerOf("a").isPopupOpen()).toBe(true);
 });
 
-test("clicking the shape opens the pin's popup; Edit reports the pin's id", () => {
+test("clicking the shape opens the pin's popup; Edit and Copy report the pin's id", () => {
     start([pin("a", { group: "Hazards", floor: "Underground", shape: area }), pin("b")]);
     const mapClicked = rs.fn();
     map.on("click", mapClicked);
@@ -333,10 +335,13 @@ test("clicking the shape opens the pin's popup; Edit reports the pin's id", () =
     expect(popup()?.textContent).toContain("Hazards · Underground");
     click(paths()[0]);
     expect(markerOf("a").isPopupOpen()).toBe(true);
-    const button = popup()!.querySelector("button")!;
+    const [button, copy] = popup()!.querySelectorAll("button");
     expect(button.textContent).toBe("Edit");
+    expect(copy.textContent).toBe("Copy");
     button.click();
     expect(edited).toEqual(["a"]);
+    copy.click();
+    expect(copied).toEqual(["a"]);
     expect(mapClicked).not.toHaveBeenCalled();
 });
 

@@ -926,6 +926,58 @@ test("a pin is made with a click, named and saved, and shows in list and map", a
     expect(form()).toBeNull();
 });
 
+test("a copy is placed with a click and keeps everything but its place until it is saved", async () => {
+    const line = { kind: "line" as const, points: [{ x: 20, z: 10 }] };
+    const original = ownPin("a", {
+        name: "Cache",
+        icon: "run",
+        group: "Loose Loot",
+        color: "#57d26a",
+        shape: line,
+        width: 7,
+        opacity: 40,
+        filled: false,
+    });
+    loadPins(original);
+    await setup();
+    clickButton("Copy Cache");
+    expect(screen.getByText("Click the map where the copy of Cache goes.")).toBeTruthy();
+    clickMap(30, 40);
+    expect(form()).toBeTruthy();
+    expect(nameField().value).toBe("Cache");
+    expect(savedPins()).toEqual([original]);
+
+    clickButton("Save");
+    expect(savedPins()).toHaveLength(2);
+    const copy = savedPins()[1];
+    expect(copy.id).not.toBe("a");
+    expect(copy).toEqual({
+        ...original,
+        id: copy.id,
+        spot: { x: 30, z: 40 },
+        shape: { kind: "line", points: [{ x: 40, z: 40 }] },
+    });
+    expect(listed()).toEqual(["Cache", "Cache"]);
+});
+
+test("Copy in a pin's popup asks for the copy's place; a right click places it, Esc gives up", async () => {
+    loadPins(ownPin("a", { name: "Cache", group: "Spawns" }));
+    await setup();
+    goToPin("Cache");
+    const copy = [...popup()!.querySelectorAll("button")].find((each) => each.textContent === "Copy")!;
+    act(() => copy.click());
+    expect(popup()).toBeNull();
+    fireEvent.keyDown(container(), { key: "Escape" });
+    expect(screen.queryByText("Click the map where the copy of Cache goes.")).toBeNull();
+    clickMap(30, 40);
+    expect(form()).toBeNull();
+
+    act(() => copy.click());
+    rightClickMap(30, 40);
+    expect(drafts().customs.pin).toMatchObject({ name: "Cache", group: "Spawns", spot: { x: 30, z: 40 } });
+    expect(drafts().customs.isNew).toBe(true);
+});
+
 test("a right click makes a pin there, and none while one is being edited", async () => {
     await setup();
     rightClickMap(12, 20);

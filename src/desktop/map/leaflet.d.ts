@@ -88,6 +88,7 @@ declare module "leaflet" {
             stop(): this;
             setMaxBounds(bounds: LatLngBounds | LatLngTuple[] | null): this;
             panInsideBounds(bounds: LatLngBounds, options?: ViewOptions): this;
+            closePopup(): this; // the one open
             options: { maxBounds?: LatLngBounds | null };
             hasLayer(layer: Layer): boolean;
             addLayer(layer: Layer): this;

@@ -9,21 +9,37 @@ const byName = new Intl.Collator(undefined, { numeric: true }).compare; // "Stas
 type Props = {
     pins: OwnPin[];
     asking: boolean; // for the place of a new pin
+    copying?: string | null; // the name of the pin being copied, while its copy's place is asked for
     canMake: boolean; // false while there is no map to click
     onNew: () => void;
     onGiveUp: () => void;
     onGoTo: (id: string) => void;
     onEdit: (id: string) => void;
+    onCopy: (id: string) => void;
 };
 
 // The player's pins on the shown map.
-export default function MyPins({ pins, asking, canMake, onNew, onGiveUp, onGoTo, onEdit }: Props) {
+export default function MyPins({
+    pins,
+    asking,
+    copying = null,
+    canMake,
+    onNew,
+    onGiveUp,
+    onGoTo,
+    onEdit,
+    onCopy,
+}: Props) {
     const sorted = useMemo(() => [...pins].sort((a, b) => byName(a.name, b.name) || a.id.localeCompare(b.id)), [pins]);
     return (
         <div className="desktop-my-pins">
             {asking ? (
                 <div className="desktop-my-pins-asking">
-                    <span role="status">Click the map where the pin goes.</span>
+                    <span role="status">
+                        {copying === null
+                            ? "Click the map where the pin goes."
+                            : `Click the map where the copy of ${copying} goes.`}
+                    </span>
                     <button type="button" className="desktop-panel-all" onClick={onGiveUp}>
                         Cancel
                     </button>
@@ -47,6 +63,16 @@ export default function MyPins({ pins, asking, canMake, onNew, onGiveUp, onGoTo,
                         onClick={() => onEdit(id)}
                     >
                         ✎
+                    </button>
+                    <button
+                        type="button"
+                        className="desktop-panel-icon"
+                        aria-label={`Copy ${name}`}
+                        title="Copy"
+                        disabled={!canMake || asking}
+                        onClick={() => onCopy(id)}
+                    >
+                        ⧉
                     </button>
                 </div>
             ))}

@@ -40,6 +40,19 @@ export function editDraft(pin: OwnPin): Draft {
     return { pin, isNew: false, kept: { line: [], area: [], radius: null }, drawing: null };
 }
 
+// A new pin like `pin` in everything but its place: the shape goes along with it.
+export function copyDraft(pin: OwnPin, id: string, spot: Spot, floor: string | null): Draft {
+    const copy: Draft = {
+        pin: { ...pin, id, floor },
+        isNew: true,
+        kept: { line: [], area: [], radius: null },
+        drawing: null,
+    };
+    const moved = moveAll(copy, { x: spot.x - pin.spot.x, z: spot.z - pin.spot.z });
+    // Exactly where it was asked, whatever the sums rounded.
+    return withPin(moved, { spot });
+}
+
 export function withFields(draft: Draft, fields: Fields): Draft {
     const keys = Object.keys(fields) as (keyof Fields)[];
     if (keys.every((key) => draft.pin[key] === fields[key])) return draft;

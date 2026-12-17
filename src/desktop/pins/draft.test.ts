@@ -6,6 +6,7 @@ import {
     canSave,
     cancelDrawing,
     chooseShape,
+    copyDraft,
     drawAgain,
     editDraft,
     finishDrawing,
@@ -34,6 +35,37 @@ function withArea(points: Spot[]): Draft {
 const triangle = [at(0, 0), at(10, 0), at(0, 10)];
 
 describe("draft", () => {
+    test("a copy keeps the look and takes its shape along to its place", () => {
+        const original: OwnPin = {
+            ...pinToSave(withFields(withArea(triangle), { name: "Cache", icon: "run", group: "Loose Loot" })),
+            color: "#57d26a",
+            width: 7,
+            opacity: 40,
+            filled: false,
+            floor: "Basement",
+        };
+        const copy = copyDraft(original, "b", at(101, 202), null);
+        expect(copy.isNew).toBe(true);
+        expect(copy.drawing).toBeNull();
+        expect(copy.pin).toEqual({
+            ...original,
+            id: "b",
+            floor: null,
+            spot: at(101, 202),
+            shape: { kind: "area", points: [at(100, 200), at(110, 200), at(100, 210)] },
+        });
+        expect(original.spot).toEqual(at(1, 2));
+    });
+
+    test("a copy of a circle keeps its radius", () => {
+        const original = pinToSave(chooseShape(start(), "circle", 25));
+        expect(copyDraft(original, "b", at(50, 50), "Basement").pin).toMatchObject({
+            spot: at(50, 50),
+            floor: "Basement",
+            shape: { kind: "circle", radius: 25 },
+        });
+    });
+
     test("a new pin has the default look and no shape", () => {
         const draft = newDraft("a", "customs", at(1, 2), "Basement");
         expect(draft.isNew).toBe(true);

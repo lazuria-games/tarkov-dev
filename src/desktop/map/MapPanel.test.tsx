@@ -74,12 +74,21 @@ const ownPinsCalls = () => ({
     giveUp: rs.fn<() => void>(),
     goTo: rs.fn<(id: string) => void>(),
     edit: rs.fn<(id: string) => void>(),
+    copy: rs.fn<(id: string) => void>(),
     change: rs.fn<OwnPinsControl["change"]>(),
     save: rs.fn<() => void>(),
     cancel: rs.fn<() => void>(),
     remove: rs.fn<() => void>(),
 });
-const noOwnPins = { pins: [], draft: null, floors: [], asking: false, ready: true, newRadius: () => 10 };
+const noOwnPins = {
+    pins: [],
+    draft: null,
+    floors: [],
+    asking: false,
+    copying: null,
+    ready: true,
+    newRadius: () => 10,
+};
 
 // Alpha, Bravo, Charlie, Delta and Elsewhere are accepted, Delta's only pin is ticked, Charlie is tracked.
 function setup({
@@ -320,9 +329,11 @@ test("My pins is between the quests and the layers, with its count, and can be c
     expect(headers.map((text) => text?.replace(/^\W*/, ""))).toEqual(["Quests on Customs4", "My pins2", "Layers"]);
     fireEvent.click(screen.getByRole("button", { name: "Pin b" }));
     fireEvent.click(screen.getByRole("button", { name: "Edit Pin a" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy Pin b" }));
     fireEvent.click(screen.getByRole("button", { name: "+ New pin" }));
     expect(ownPins.goTo.mock.calls).toEqual([["b"]]);
     expect(ownPins.edit.mock.calls).toEqual([["a"]]);
+    expect(ownPins.copy.mock.calls).toEqual([["b"]]);
     expect(ownPins.ask).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /My pins/ }));
