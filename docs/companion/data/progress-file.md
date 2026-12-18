@@ -40,7 +40,7 @@ Written by `serializePersisted` in `src/desktop/persistence.ts`, as indented JSO
   },
   "fir": {
     "built": { "<stationId>": 2 },
-    "owned": { "<itemId or row key>": 3 },
+    "owned": { "<objectiveId or hideout requirement id>": 3 },
     "showNonFir": false,
     "categories": { "labels": [], "assigned": {} },
     "rules": { "<categoryId>": [{ "kind": "trader", "id": "<traderId>" }] },
