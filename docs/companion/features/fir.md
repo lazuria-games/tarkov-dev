@@ -51,12 +51,12 @@ chosen in the graph.
 
 ### A whole item or one part of it
 
-Under My categories a row is the whole item. Under Origin it is only that quest's or level's part. Example: Graphics card is needed by
-a quest (1) and by a hideout level (2), and your category "Hideout stuff" has a rule for that station.
+Under My categories a row is the whole item. Under Origin it is only that quest's or level's part. Example: Mechanic's quest
+"Gunsmith - Part 1" asks for a Graphics card and Lavatory level 3 asks for two, and your category END GAME has a rule for Lavatory level 3.
 
-- **My categories:** one row in "Hideout stuff", with `0 / 3`. One part matches the rule, so the whole item is in.
-- **Origin:** `0 / 1` under the quest and `0 / 2` under the level. Each part is judged alone, so only the second is in "Hideout stuff", and
-  hiding that category hides only the second.
+- **My categories:** one row in END GAME, with `0 / 3`. One part matches the rule, so the whole item is in.
+- **Origin:** `0 / 1` under the quest and `0 / 2` under the level. Each part is judged alone, so only the second is in END GAME, and
+  hiding END GAME hides only the second.
 
 Hand ticks and handbook rules are about the item itself, so they hold for all its parts.
 
