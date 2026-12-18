@@ -75,6 +75,7 @@ export default function CategoryRulesEditor({ label, rules, names, options, onAd
                             setAdding(false);
                         }}
                         renderInput={(params) => <TextField {...params} label="Include" autoFocus />}
+                        slotProps={{ paper: { sx: { backgroundColor: "var(--color-gunmetal-dark)" } } }}
                         sx={{ minWidth: 240 }}
                     />
                     <Button size="small" color="inherit" onClick={() => setAdding(false)}>

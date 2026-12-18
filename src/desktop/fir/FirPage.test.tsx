@@ -383,6 +383,14 @@ test("the filter hides items and says how many", () => {
     expect(screen.getByRole("button", { name: "Filter (1)" })).toBeTruthy();
 });
 
+test("the filter leaves out a handbook category with no name", () => {
+    hooks.categories = [...HANDBOOK, { id: "cat-blank", name: "", normalizedName: "", parent: null }];
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    expect(screen.queryByRole("checkbox", { name: "Hide" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Hide Electronics" })).toBeTruthy();
+});
+
 test("with every item hidden the page says so", () => {
     const store = renderPage();
     act(() => {

@@ -99,8 +99,9 @@
     overflow-y: auto;
 }
 
-.fir-filter-sub {
-    margin-left: 16px;
+/* Padding, not margin: MUI sets the label's own margin-left and its style comes later. */
+.fir-filter .fir-filter-sub {
+    padding-left: 16px;
 }
 
 .fir-station {

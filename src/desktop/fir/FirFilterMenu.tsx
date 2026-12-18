@@ -36,7 +36,8 @@ export default function FirFilterMenu({ hidden, handbook, labels, onChange }: Pr
             }
         />
     );
-    const top = handbook.filter((c) => !c.parent).sort(byName);
+    // The data has a top-level category with no name and nothing in it; a blank checkbox helps no one.
+    const top = handbook.filter((c) => !c.parent && c.name).sort(byName);
     // An entry whose category is gone (deleted, or no longer in the data) has no checkbox to clear it,
     // so it is not counted.
     const listed = hidden.filter(
