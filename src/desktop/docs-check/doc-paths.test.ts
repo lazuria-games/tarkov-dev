@@ -25,6 +25,10 @@ function docFiles(): string[] {
     return files;
 }
 
+test("the check reads the docs' entry points", () => {
+    expect(docFiles()).toEqual(expect.arrayContaining(["CLAUDE.md", "docs/companion/README.md"]));
+});
+
 test("every path the docs name exists", () => {
     const missing = docFiles().flatMap((file) =>
         docPaths(readFileSync(file, "utf8"))
