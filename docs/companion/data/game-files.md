@@ -45,7 +45,8 @@ turned in (`src/desktop/tracker/rules.ts`).
 
 `src/desktop/game-files/map-ids.ts` turns bundle names and location ids into the website's map keys.
 Some ids are marked "unconfirmed" (known game ids not yet seen in this player's logs), and the bundles
-of Labs, Ground Zero and Labyrinth are unknown, so those raids do not move the map by themselves yet.
+of Labs, Ground Zero and Labyrinth are unknown. Those three move the app only if their unconfirmed id turns
+out right.
 
 ### How logs are followed
 
