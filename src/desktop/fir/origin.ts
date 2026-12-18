@@ -4,15 +4,22 @@ import type { FirRow } from "./types";
 // The key of a row where it is placed: a part of an item has the key of its item.
 export const placeKey = (row: FirRow) => `${row.key}#${row.part ?? ""}`;
 
+// The same row gives the same parts, so a row left as it was is not drawn again.
+const partsOf = new WeakMap<FirRow, FirRow[]>();
+
 // One part per source, with that source's counts only.
 export function originParts(row: FirRow): FirRow[] {
-    return row.sources.map((source) => ({
+    const cached = partsOf.get(row);
+    if (cached) return cached;
+    const parts = row.sources.map((source) => ({
         ...row,
         need: source.need,
         have: source.owned,
         sources: [source],
         part: source.id,
     }));
+    partsOf.set(row, parts);
+    return parts;
 }
 
 function node(key: string, title: string, rows: FirRow[], children: FirSection[], questId?: string): FirSection {

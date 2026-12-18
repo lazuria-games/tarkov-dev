@@ -8,7 +8,7 @@ import * as actualChips from "../labels/LabelChips" with { rstest: "importActual
 import * as actualItems from "../../features/items/index.js" with { rstest: "importActual" };
 import { trackerReducer } from "../tracker/trackerSlice";
 import { firViewChanged, viewsReducer } from "../views/viewsSlice";
-import { firReducer, itemCategoryCreated, itemCategoryToggled, ownedSet } from "./firSlice";
+import { categoryRuleAdded, firReducer, itemCategoryCreated, itemCategoryToggled, ownedSet } from "./firSlice";
 import FirPage from "./FirPage";
 
 const hooks = { status: "succeeded", loaded: true, categories: [] as unknown[] };
@@ -62,13 +62,32 @@ const give = (id: string, itemId: string) => ({
     items: [{ id: itemId }],
     optional: false,
 });
-const STATIONS = [{ id: "s1", name: "Lavatory", levels: [] }];
+const STATIONS = [
+    {
+        id: "s1",
+        name: "Lavatory",
+        levels: [
+            {
+                level: 1,
+                itemRequirements: [
+                    {
+                        id: "lav-1-gpu",
+                        item: { id: "gpu" },
+                        count: 1,
+                        attributes: [{ name: "foundInRaid", value: true }],
+                    },
+                ],
+                stationLevelRequirements: [],
+            },
+        ],
+    },
+];
 const TASKS = [
     {
         id: "q1",
         name: "Quest one",
         factionName: "Any",
-        trader: { name: "Prapor" },
+        trader: { id: "t-prapor", name: "Prapor" },
         taskRequirements: [],
         failConditions: [],
         objectives: [give("o-gpu", "gpu"), give("o-bread", "bread")],
@@ -87,15 +106,22 @@ function makeStore() {
     });
 }
 
-function renderPage() {
+function renderPage(onOpenQuest?: (questId: string) => void) {
     const store = makeStore();
     render(
         <Provider store={store}>
-            <FirPage />
+            <FirPage onOpenQuest={onOpenQuest} />
         </Provider>,
     );
     return store;
 }
+
+const chooseIn = (combobox: string, option: string) => {
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: combobox }));
+    fireEvent.click(screen.getByRole("option", { name: option }));
+};
+const countLine = () => document.querySelector(".fir-count-line")?.textContent;
+const openRow = (name: string) => fireEvent.click(screen.getByText(name));
 
 const sectionOf = (title: string) => {
     const header = screen.getByRole("button", { name: new RegExp(`^${title} \\d+ still needed$`) });
@@ -126,8 +152,7 @@ test("groups by the player's categories", () => {
     fireEvent.keyDown(field, { key: "Enter" });
     fireEvent.keyDown(screen.getByRole("presentation"), { key: "Escape" });
 
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Group by" }));
-    fireEvent.click(screen.getByRole("option", { name: "My categories" }));
+    chooseIn("Group by", "My categories");
 
     expect(sectionOf("Sell").getByText("GPU")).toBeTruthy();
     expect(sectionOf("No category").getByText("Bread")).toBeTruthy();
@@ -145,14 +170,14 @@ test("deleting a category keeps the owned count", () => {
     act(() => {
         store.dispatch(ownedSet({ sourceId: "o-gpu", count: 1 }));
     });
-    expect(screen.getByText("1 / 1")).toBeTruthy();
+    expect(screen.getByText("1 / 2")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Manage categories" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete Sell" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete category" }));
 
     expect(store.getState().fir.data.categories.labels).toEqual([]);
-    expect(screen.getByText("1 / 1")).toBeTruthy();
+    expect(screen.getByText("1 / 2")).toBeTruthy();
 });
 
 test("closing a section is saved, and deleting its category forgets that", () => {
@@ -167,8 +192,7 @@ test("closing a section is saved, and deleting its category forgets that", () =>
     act(() => {
         store.dispatch(itemCategoryToggled({ targetId: "bread", labelId: "c1" }));
     });
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Group by" }));
-    fireEvent.click(screen.getByRole("option", { name: "My categories" }));
+    chooseIn("Group by", "My categories");
     fireEvent.click(screen.getByRole("button", { name: "Sell 1 still needed" }));
     expect(store.getState().views.data.fir.collapsed).toContain("custom:c1");
 
@@ -275,4 +299,109 @@ test("a row mounts only when it comes near the visible area", () => {
 test("Manage categories has the page's text colour", () => {
     renderPage();
     expect(screen.getByRole("button", { name: "Manage categories" }).className).toContain("MuiButton-colorInherit");
+});
+
+test("groups by category, my categories or origin", () => {
+    renderPage();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Group by" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Category", "My categories", "Origin"]);
+});
+
+test("No category can be split only when grouped by my categories", () => {
+    const store = renderPage();
+    expect(screen.queryByRole("combobox", { name: 'Split "No category" by' })).toBeNull();
+    chooseIn("Group by", "My categories");
+    chooseIn('Split "No category" by', "Origin");
+    expect(store.getState().views.data.fir.split).toBe("origin");
+    expect(sectionOf("Quest one").getByText("Bread")).toBeTruthy();
+});
+
+test("grouped by origin, a quest's section opens the quest", () => {
+    const onOpenQuest = rs.fn();
+    renderPage(onOpenQuest);
+    chooseIn("Group by", "Origin");
+    expect(screen.getByRole("button", { name: "Prapor 2 still needed" })).toBeTruthy();
+    expect(sectionOf("Quest one").getByText("GPU")).toBeTruthy();
+    expect(sectionOf("Level 1").getByText("GPU")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hideout 1 still needed" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open Quest one" }));
+    expect(onOpenQuest).toHaveBeenCalledWith("q1");
+});
+
+test("a quest's name in a row opens the quest", () => {
+    const onOpenQuest = rs.fn();
+    renderPage(onOpenQuest);
+    openRow("GPU");
+    fireEvent.click(screen.getByRole("button", { name: "Quest one" }));
+    expect(onOpenQuest).toHaveBeenCalledWith("q1");
+});
+
+test("searching while grouped by origin opens every section", () => {
+    const store = renderPage();
+    chooseIn("Group by", "Origin");
+    fireEvent.click(screen.getByRole("button", { name: "Prapor 2 still needed" }));
+    expect(store.getState().views.data.fir.collapsed).toEqual(["origin:trader:t-prapor"]);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "gpu" } });
+    const headers = document.querySelectorAll(".desktop-section-header");
+    expect(headers.length).toBe(5);
+    for (const header of headers) expect(header.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByText("Bread")).toBeNull();
+});
+
+test("the filter hides items and says how many", () => {
+    const store = renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hide Electronics" }));
+    expect(store.getState().views.data.fir.hidden).toEqual(["handbook:cat-elec"]);
+    fireEvent.keyDown(screen.getByRole("presentation"), { key: "Escape" });
+    expect(screen.queryByText("GPU")).toBeNull();
+    expect(countLine()).toBe("1 items still needed · 1 hidden");
+    expect(screen.getByRole("button", { name: "Filter (1)" })).toBeTruthy();
+});
+
+test("with every item hidden the page says so", () => {
+    const store = renderPage();
+    act(() => {
+        store.dispatch(firViewChanged({ hidden: ["handbook:cat-elec", "handbook:cat-food"] }));
+    });
+    expect(screen.getByText("Every item is hidden by the filter.")).toBeTruthy();
+});
+
+test("ignoring a quest drops its needs and the page says so", () => {
+    const store = renderPage();
+    openRow("GPU");
+    fireEvent.click(screen.getByRole("button", { name: "Ignore Quest one for FIR" }));
+    expect(store.getState().fir.data.ignoredQuests).toEqual(["q1"]);
+    expect(screen.queryByText("Bread")).toBeNull();
+    expect(screen.getByText("GPU")).toBeTruthy();
+    expect(countLine()).toBe("1 items still needed · 1 quest ignored");
+});
+
+test("a category a rule gives shows apart and is locked in the picker", () => {
+    const store = renderPage();
+    act(() => {
+        store.dispatch(itemCategoryCreated({ id: "c1", name: "End game" }));
+        store.dispatch(categoryRuleAdded({ labelId: "c1", rule: { kind: "stationLevel", id: "s1", level: 1 } }));
+    });
+    const chip = sectionOf("Electronics").getByText("End game");
+    expect(chip.className).toContain("desktop-label-chip-rule");
+    expect(chip.getAttribute("title")).toBe('From rule "Station level: Lavatory 1"');
+    fireEvent.click(screen.getByRole("button", { name: "Edit categories of GPU" }));
+    const box = screen.getByRole("checkbox", { name: /End game/ }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(box.disabled).toBe(true);
+});
+
+test("with a rule present, ticking a category renders only its own row again", () => {
+    const store = renderPage();
+    act(() => {
+        store.dispatch(itemCategoryCreated({ id: "c1", name: "Sell" }));
+        store.dispatch(itemCategoryCreated({ id: "c2", name: "End game" }));
+        store.dispatch(categoryRuleAdded({ labelId: "c2", rule: { kind: "station", id: "s1" } }));
+    });
+    renders.length = 0;
+    act(() => {
+        store.dispatch(itemCategoryToggled({ targetId: "bread", labelId: "c1" }));
+    });
+    expect(renders).toEqual(["Bread"]);
 });

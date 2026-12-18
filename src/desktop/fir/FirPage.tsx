@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
     Button,
@@ -20,7 +20,7 @@ import LazyRow from "../shell/LazyRow";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
 import { firViewChanged } from "../views/viewsSlice";
-import type { FirGroupBy } from "../views/types";
+import type { FirGroupBy, FirSplit } from "../views/types";
 import { firLayout, type HandbookCategory, labelTarget } from "./categories";
 import { dataState, type FetchStatus } from "./data-state";
 import { builtLevel, setBuiltLevel } from "./hideout";
@@ -32,11 +32,15 @@ import {
     itemCategoryDeleted,
     itemCategoryRenamed,
     itemCategoryToggled,
+    questIgnored,
     showNonFirSet,
 } from "./firSlice";
 import FirRowView from "./FirRowView";
 import FirSectionView from "./FirSectionView";
+import FirFilterMenu from "./FirFilterMenu";
+import { itemSources, type Membership, membershipOf, sameMembership } from "./membership";
 import { placeKey } from "./origin";
+import { ruleNames, ruleText } from "./rules";
 import type { FirItem, FirQuest, FirStation } from "./types";
 import "./fir.css";
 
@@ -48,7 +52,7 @@ type Props = {
     onOpenQuest?: (questId: string) => void;
 };
 
-export default function FirPage(_props: Props = {}) {
+export default function FirPage({ onOpenQuest }: Props = {}) {
     const dispatch = useDispatch<DesktopDispatch>();
     const { data: quests, status: questsStatus } = useQuestsData() as { data: FirQuest[]; status: Status };
     const { data: stations, status: hideoutStatus } = useHideoutData() as { data: FirStation[]; status: Status };
@@ -107,6 +111,39 @@ export default function FirPage(_props: Props = {}) {
         [rows, groupBy, split, hidden, items, handbookCategories, categories, fir.rules],
     );
     const { sections, stillNeeded } = layout;
+
+    // Each row's membership stays the same object while it doesn't change, so ticking a category
+    // draws again only the rows it changes.
+    const lastMembershipsRef = useRef(new Map<string, Membership>());
+    const memberships = useMemo(() => {
+        const next = new Map<string, Membership>();
+        for (const [key, m] of layout.memberships) {
+            const old = lastMembershipsRef.current.get(key);
+            next.set(key, old && sameMembership(old, m) ? old : m);
+        }
+        return next;
+    }, [layout]);
+    useEffect(() => {
+        lastMembershipsRef.current = memberships;
+    }, [memberships]);
+
+    const names = useMemo(
+        () => ruleNames(quests, stations, handbookCategories ?? []),
+        [quests, stations, handbookCategories],
+    );
+    // The editing target's categories that rules give: locked in the picker.
+    const locked = useMemo(() => {
+        const row = editing && rows.find((r) => labelTarget(r) === editing.targetId);
+        if (!row) return undefined;
+        const ctx = {
+            items: new Map(items.map((i) => [i.id, i])),
+            handbook: new Map((handbookCategories ?? []).map((c) => [c.id, c])),
+        };
+        const m = membershipOf(row, { custom: categories, rules: fir.rules, itemSources: itemSources(rows), ctx });
+        return new Map([...m.rule].map(([id, rule]) => [id, `From rule "${ruleText(rule, names)}"`]));
+    }, [editing, rows, items, handbookCategories, categories, fir.rules, names]);
+    const ignoredCount = fir.ignoredQuests.filter((id) => quests.some((q) => q.id === id)).length;
+    const ignoreQuest = useCallback((questId: string) => dispatch(questIgnored(questId)), [dispatch]);
 
     const toggleSection = (key: string) =>
         dispatch(
@@ -213,8 +250,29 @@ export default function FirPage(_props: Props = {}) {
                         >
                             <MenuItem value="category">Category</MenuItem>
                             <MenuItem value="custom">My categories</MenuItem>
-                            <MenuItem value="none">None</MenuItem>
+                            <MenuItem value="origin">Origin</MenuItem>
                         </TextField>
+                        {firView.groupBy === "custom" && (
+                            <TextField
+                                select
+                                size="small"
+                                label='Split "No category" by'
+                                value={firView.split}
+                                onChange={(event) =>
+                                    dispatch(firViewChanged({ split: event.target.value as FirSplit }))
+                                }
+                                sx={{ minWidth: 200 }}
+                            >
+                                <MenuItem value="category">Category</MenuItem>
+                                <MenuItem value="origin">Origin</MenuItem>
+                            </TextField>
+                        )}
+                        <FirFilterMenu
+                            hidden={firView.hidden}
+                            handbook={handbookCategories ?? []}
+                            labels={categories.labels}
+                            onChange={(next) => dispatch(firViewChanged({ hidden: next }))}
+                        />
                         <Button size="small" color="inherit" onClick={() => setManaging(true)}>
                             Manage categories
                         </Button>
@@ -231,9 +289,23 @@ export default function FirPage(_props: Props = {}) {
                             onClose={() => setManaging(false)}
                         />
                     )}
-                    <div className="fir-hint">{stillNeeded} items still needed</div>
+                    <div className="fir-hint fir-count-line">
+                        {`${stillNeeded} items still needed`}
+                        {layout.hidden > 0 && ` · ${layout.hidden} hidden`}
+                        {ignoredCount > 0 && (
+                            <>
+                                {" · "}
+                                <button type="button" className="fir-link" onClick={() => setManaging(true)}>
+                                    {`${ignoredCount} ${ignoredCount === 1 ? "quest" : "quests"} ignored`}
+                                </button>
+                            </>
+                        )}
+                    </div>
                     {rows.length === 0 && (
                         <div className="fir-hint">{searching ? "No items match." : "Nothing left to collect."}</div>
+                    )}
+                    {rows.length > 0 && sections.length === 0 && (
+                        <div className="fir-hint">Every item is hidden by the filter.</div>
                     )}
                     {sections.map((section) => (
                         <FirSectionView
@@ -242,13 +314,18 @@ export default function FirPage(_props: Props = {}) {
                             collapsed={firView.collapsed}
                             locked={searching}
                             onToggle={toggleSection}
+                            onOpenQuest={onOpenQuest}
                             renderRow={(row, sectionKey) => (
                                 <LazyRow key={`${sectionKey}:${placeKey(row)}`} root={scroller}>
                                     <FirRowView
                                         row={row}
                                         labels={categories.labels}
                                         labelIds={categories.assigned[labelTarget(row)]}
+                                        rules={memberships.get(placeKey(row))?.rule}
+                                        names={names}
                                         onEdit={setEditing}
+                                        onOpenQuest={onOpenQuest}
+                                        onIgnoreQuest={ignoreQuest}
                                     />
                                 </LazyRow>
                             )}
@@ -258,6 +335,7 @@ export default function FirPage(_props: Props = {}) {
                         set={categories}
                         noun={CATEGORY_NOUN}
                         edit={editing}
+                        locked={locked}
                         onToggle={toggleCategoryOf}
                         onCreate={createCategoryFor}
                         onClose={closePicker}
