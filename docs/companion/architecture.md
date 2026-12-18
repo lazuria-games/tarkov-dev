@@ -97,7 +97,7 @@ All are registered in `src-tauri/src/lib.rs` and called through the typed wrappe
 | `load_state` | `src-tauri/src/state_file.rs` | Reads `progress.json` |
 | `save_state` | `src-tauri/src/state_file.rs` | Writes `progress.json` atomically, keeping the old one as `progress.json.bak` |
 | `keep_old_progress` | `src-tauri/src/state_file.rs` | Copies the file to `progress.v<version>.json` before a newer format replaces it |
-| `save_photo` | `src-tauri/src/photos.rs` | Saves a pasted or dropped photo (WebP, UUID name) |
+| `save_photo` | `src-tauri/src/photos.rs` | Saves a photo the player pasted or gave by address (WebP, UUID name) |
 | `clean_photos` | `src-tauri/src/photos.rs` | Deletes photos neither `progress.json` nor its backup lists |
 | `export_progress` | `src-tauri/src/archive.rs` | Writes the export (.zip with progress and photos) to Downloads, never over a file |
 | `pick_progress_file` | `src-tauri/src/archive.rs` | Opens a file picker and reads an export or a bare progress file |

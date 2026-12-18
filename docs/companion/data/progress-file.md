@@ -104,7 +104,7 @@ after a power cut the file is either the old one or the new one (`src-tauri/src/
 
 ## Photos
 
-- Pasted, dropped or taken from a web address, converted to WebP (`src/desktop/photos/image-file.ts`)
+- Pasted as an image or copied from a pasted web address, converted to WebP (`src/desktop/photos/image-file.ts`)
   and saved as `<uuid>.webp` by `save_photo`. Up to 50 MB each.
 - A photo from a site that refuses copying is kept as its address only (`onlineOnly`).
 - The page shows them through the `photo://` protocol, which serves only names the app gives.
@@ -122,6 +122,7 @@ after a power cut the file is either the old one or the new one (`src-tauri/src/
 - **Import** (Settings): a .zip export or a bare `progress.json`. Nothing in the file is trusted: names
   and sizes are checked in Rust, the progress must have a version and a settings part, and a newer
   version is refused. The player sees what will be replaced (and how many photos are missing) before
-  confirming (`src/desktop/shell/progress-transfer.ts`).
+  confirming (`src/desktop/shell/progress-transfer.ts`), and the current progress is exported to Downloads
+  before it is replaced.
 - **Older tools:** Settings can also import Quest Viewer progress (`src/desktop/tracker/import.ts`) and
   Hideout Viewer progress (`src/desktop/fir/import.ts`).

@@ -29,7 +29,9 @@ A notification is a header line followed by a pretty-printed JSON object
 | 12 | `successMessageText` | Quest **turned in** |
 
 The task ids match json.tarkov.dev `pve/tasks`. No message for a single objective done, and none for a
-failed quest, has been seen: objectives are ticked by hand, failed is set by hand.
+failed quest, has been seen: objectives are ticked by
+hand. A quest counts as failed when the player says so, or when another quest named in its fail conditions is
+turned in (`src/desktop/tracker/rules.ts`).
 
 ### Raid events: application log
 

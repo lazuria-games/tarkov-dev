@@ -132,7 +132,7 @@ Grouping, filters, collapsed sections, graph height, map panel open: `src/deskto
 - **What a photo belongs to:** `src/desktop/notebook/types.ts` (`PhotoPlace`),
   `src/desktop/notebook/places.ts` (when two pins count as one place),
   `src/desktop/notebook/lost-places.ts` (photos whose place is gone).
-- **Adding and showing photos:** `src/desktop/photos/add-photo.ts` (paste, drop, web address),
+- **Adding and showing photos:** `src/desktop/photos/add-photo.ts` (a pasted image or address),
   `src/desktop/photos/image-file.ts` (size and type checks, conversion to WebP),
   `src/desktop/photos/photo-source.ts`, `src/desktop/photos/PhotoStrip.tsx`,
   `src/desktop/photos/PhotoViewer.tsx`, `src/desktop/photos/PhotoMessages.tsx`.
