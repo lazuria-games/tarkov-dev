@@ -63,10 +63,10 @@ test("a cancelled dialog picks nothing", async () => {
 });
 
 test("a file from a newer app is refused", async () => {
-    const newer = serializePersisted(progress).replace('"version": 6', '"version": 7');
+    const newer = serializePersisted(progress).replace('"version": 7', '"version": 8');
     for (const photos of [[], null]) {
         picks(newer, photos);
-        await expect(pickProgress()).rejects.toThrow("Made by a newer version of the app (file version 7).");
+        await expect(pickProgress()).rejects.toThrow("Made by a newer version of the app (file version 8).");
     }
 });
 
