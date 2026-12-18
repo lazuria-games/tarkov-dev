@@ -29,7 +29,7 @@ import {
     ProgressFileError,
     serializePersisted,
 } from "../persistence";
-import { viewsLoaded } from "../views/viewsSlice";
+import { graphViewChanged, viewsLoaded } from "../views/viewsSlice";
 import { notebookLoaded, photosAllowed } from "../notebook/notebookSlice";
 import { byAddedAt } from "../notebook/places";
 import PhotoMessages from "../photos/PhotoMessages";
@@ -83,7 +83,7 @@ function loadErrorText(error: unknown): string {
 }
 
 // A text left in the router's state by the callbacks below. The state can be anything, or nothing.
-function stateText(state: unknown, field: "focusObjective" | "fromMap"): string | undefined {
+function stateText(state: unknown, field: "focusObjective" | "fromMap" | "fromFir"): string | undefined {
     const value = (state as Record<string, unknown> | null | undefined)?.[field];
     return typeof value === "string" ? value : undefined;
 }
@@ -148,6 +148,14 @@ export default function DesktopApp() {
     const openQuest = useCallback((questId: string) => {
         void navigateRef.current("/quests", { state: { fromMap: questId } });
     }, []);
+    // From the FIR page the quest is shown in the graph, so the graph opens.
+    const openQuestFromFir = useCallback(
+        (questId: string) => {
+            reduxDispatch(graphViewChanged({ open: true }));
+            void navigateRef.current("/quests", { state: { fromFir: questId } });
+        },
+        [reduxDispatch],
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -412,7 +420,11 @@ export default function DesktopApp() {
                         path="/quests"
                         element={
                             <Suspense fallback={<Loading />}>
-                                <QuestsPage fromMap={stateText(location.state, "fromMap")} onShowPins={showPins} />
+                                <QuestsPage
+                                    fromMap={stateText(location.state, "fromMap")}
+                                    fromFir={stateText(location.state, "fromFir")}
+                                    onShowPins={showPins}
+                                />
                             </Suspense>
                         }
                     />
@@ -420,7 +432,7 @@ export default function DesktopApp() {
                         path="/fir"
                         element={
                             <Suspense fallback={<Loading />}>
-                                <FirPage />
+                                <FirPage onOpenQuest={openQuestFromFir} />
                             </Suspense>
                         }
                     />

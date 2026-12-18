@@ -33,12 +33,20 @@ import "./quests.css";
 type Props = {
     // The id of the quest whose name was clicked on the map.
     fromMap?: string;
+    // The id of the quest whose name was clicked on the FIR page.
+    fromFir?: string;
     onShowPins?: (mapKeys: string[], objectiveId: string) => void;
 };
 
 // The quest in the section on top of the list. `nth` grows with every click, so that another click on
 // the same quest opens its row again.
-type TopQuest = { questId: string; from: "map" | "graph"; nth: number };
+type TopQuest = { questId: string; from: "map" | "fir" | "graph"; nth: number };
+
+const TOP_TITLES: Record<TopQuest["from"], string> = {
+    map: "From the map",
+    fir: "From FIR items",
+    graph: "From the graph",
+};
 
 const onTop = (questId: string, from: TopQuest["from"]) => (last: TopQuest | null) => ({
     questId,
@@ -58,7 +66,7 @@ function scrollToSection(scroller: HTMLElement, section: HTMLElement) {
     if (hidden > 0) scroller.scrollTop = Math.min(hidden, top - view.top);
 }
 
-export default function QuestsPage({ fromMap, onShowPins }: Props = {}) {
+export default function QuestsPage({ fromMap, fromFir, onShowPins }: Props = {}) {
     const dispatch = useDispatch<DesktopDispatch>();
     const { data: quests, status: questsStatus } = useQuestsData() as { data: PageQuest[]; status: FetchStatus };
     const { data: maps, status: mapsStatus } = useMapsData() as {
@@ -77,13 +85,21 @@ export default function QuestsPage({ fromMap, onShowPins }: Props = {}) {
     const [top, setTop] = useState<TopQuest | null>(null);
 
     const [lastFromMap, setLastFromMap] = useState<string | undefined>(undefined);
-    if (fromMap !== lastFromMap) {
-        setLastFromMap(fromMap);
-        if (fromMap === undefined) {
-            setTop((last) => (last?.from === "map" ? null : last));
+    // A quest sent from another page: the FIR page's wins, as only one of them is ever set.
+    const incoming =
+        fromFir !== undefined
+            ? { id: fromFir, from: "fir" as const }
+            : fromMap !== undefined
+              ? { id: fromMap, from: "map" as const }
+              : undefined;
+    const incomingKey = incoming && `${incoming.from}:${incoming.id}`;
+    if (incomingKey !== lastFromMap) {
+        setLastFromMap(incomingKey);
+        if (incoming === undefined) {
+            setTop((last) => (last?.from === "map" || last?.from === "fir" ? null : last));
         } else {
-            setChoice({ id: fromMap });
-            setTop(onTop(fromMap, "map"));
+            setChoice({ id: incoming.id });
+            setTop(onTop(incoming.id, incoming.from));
         }
     }
     useEffect(() => {
@@ -263,13 +279,7 @@ export default function QuestsPage({ fromMap, onShowPins }: Props = {}) {
                 {topQuest && top && (
                     // Always open, so it never touches the saved collapsed list.
                     <div ref={topSectionRef}>
-                        <Section
-                            title={top.from === "map" ? "From the map" : "From the graph"}
-                            count="1"
-                            collapsed={false}
-                            locked
-                            onToggle={() => {}}
-                        >
+                        <Section title={TOP_TITLES[top.from]} count="1" collapsed={false} locked onToggle={() => {}}>
                             <LazyRow key={top.nth} root={scroller} mounted>
                                 {questRow(topQuest, true)}
                             </LazyRow>

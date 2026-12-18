@@ -68,6 +68,7 @@ rs.mock("../quests/QuestsPage", () => ({
             <>
                 <p>Quests page</p>
                 <p>{`From the map: ${props.fromMap ?? "nothing"}`}</p>
+                <p>{`From FIR items: ${props.fromFir ?? "nothing"}`}</p>
                 <button type="button" onClick={() => props.onShowPins?.(["factory", "night-factory"], "o1")}>
                     Pin on Factory
                 </button>
@@ -79,9 +80,16 @@ rs.mock("../quests/QuestsPage", () => ({
     },
 }));
 rs.mock("../fir/FirPage", () => ({
-    default: () => {
+    default: (props: { onOpenQuest?: (questId: string) => void }) => {
         if (pages.firError) throw pages.firError;
-        return <p>FIR page</p>;
+        return (
+            <>
+                <p>FIR page</p>
+                <button type="button" onClick={() => props.onOpenQuest?.("q7")}>
+                    Quest from FIR
+                </button>
+            </>
+        );
     },
 }));
 rs.mock("../../features/quests/index.js", () => ({ ...actualQuests, default: () => ({}) }));
@@ -493,6 +501,16 @@ test("the Quests tab button opens it without that quest", async () => {
     await screen.findByText("From the map: q7");
     click("Quests");
     expect(await screen.findByText("From the map: nothing")).toBeTruthy();
+});
+
+test("a quest from the FIR page opens the Quests tab on it, graph open", async () => {
+    await renderApp("/fir");
+    await screen.findByText("FIR page");
+    expect(desktopStore.getState().views.data.graph.open).toBe(false);
+    click("Quest from FIR");
+    expect(await screen.findByText("From FIR items: q7")).toBeTruthy();
+    expect(screen.getByText("From the map: nothing")).toBeTruthy();
+    expect(desktopStore.getState().views.data.graph.open).toBe(true);
 });
 
 const strangeStates: unknown[] = [null, "text", 7, [], { focusObjective: 3, fromMap: {} }, { other: "x" }];

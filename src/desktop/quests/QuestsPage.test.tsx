@@ -645,6 +645,17 @@ test("an unknown quest from the map adds nothing", () => {
     expect(screen.queryByRole("button", { name: /From the map/ })).toBeNull();
 });
 
+test("a quest from the FIR page is chosen and on top", () => {
+    render(
+        <Provider store={makeStore()}>
+            <QuestsPage fromFir="q-alpha" />
+        </Provider>,
+    );
+    const header = screen.getByRole("button", { name: /From FIR items/ });
+    expect(within(header.closest("section") as HTMLElement).getByText("Objective o-alpha")).toBeTruthy();
+    expect(chosen()).toEqual({ id: "q-alpha" });
+});
+
 test("closing sections never saves the one from the map", () => {
     const store = makeStore();
     render(

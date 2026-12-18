@@ -42,7 +42,12 @@ import "./fir.css";
 type View = "items" | "hideout";
 type Status = FetchStatus;
 
-export default function FirPage() {
+type Props = {
+    // Shows a quest on the Quests page.
+    onOpenQuest?: (questId: string) => void;
+};
+
+export default function FirPage(_props: Props = {}) {
     const dispatch = useDispatch<DesktopDispatch>();
     const { data: quests, status: questsStatus } = useQuestsData() as { data: FirQuest[]; status: Status };
     const { data: stations, status: hideoutStatus } = useHideoutData() as { data: FirStation[]; status: Status };
