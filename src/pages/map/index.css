@@ -128,6 +128,14 @@
     top: 2px;
 }
 
+/* pins of quests the desktop player tracks; no transform, Leaflet positions markers with it */
+.tracked-quest-marker {
+    border-radius: 50%;
+    box-shadow:
+        0 0 0 3px #ffc400,
+        0 0 8px 4px rgb(0 0 0 / 0.8);
+}
+
 /* elevation visability */
 
 .leaflet-layer.off-level > .leaflet-tile-container,

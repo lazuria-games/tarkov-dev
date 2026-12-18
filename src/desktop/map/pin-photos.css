@@ -1,0 +1,71 @@
+/* Where a pin's photos go in its popup. The width is there before they are: Leaflet measures the popup
+   when it opens. */
+.desktop-pin-photos {
+    width: 240px;
+}
+
+/* The ring of a pin with photos. Two classes: the page's styles load later. A shadow, as the outline
+   shows the keyboard's focus. The corners are barely round, or they would cut the square icons. */
+.leaflet-marker-icon.desktop-has-photos {
+    border-radius: 6px;
+    box-shadow: 0 0 0 3px #6ec6ff;
+}
+
+/* Around the gold ring of a tracked quest's pin. */
+.leaflet-marker-icon.desktop-has-photos.tracked-quest-marker {
+    border-radius: 50%;
+    box-shadow:
+        0 0 0 3px #ffc400,
+        0 0 0 6px #6ec6ff,
+        0 0 8px 7px rgb(0 0 0 / 0.8);
+}
+
+/* Around the yellow border of a pin gone to. */
+.leaflet-marker-icon.desktop-has-photos.desktop-focus-pin {
+    border-radius: 50%;
+    box-shadow:
+        0 0 0 3px #6ec6ff,
+        0 0 8px 7px rgb(0 0 0 / 0.8);
+}
+
+/* These have their name beside the image, in the same element. */
+.leaflet-marker-icon.desktop-has-photos.extract-icon,
+.leaflet-marker-icon.desktop-has-photos.btr-stop {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.desktop-has-photos.extract-icon img,
+.desktop-has-photos.btr-stop img {
+    border-radius: 6px;
+    box-shadow: 0 0 0 3px #6ec6ff;
+}
+
+/* Over the map and its controls (up to 1000), and never in the pointer's way. */
+.desktop-pin-preview {
+    position: absolute;
+    z-index: 1001;
+    overflow: hidden;
+    pointer-events: none;
+    background-color: var(--color-gunmetal-dark);
+    border-radius: 4px;
+    box-shadow: 0 0 8px 2px rgb(0 0 0 / 0.8);
+}
+
+/* The script makes it smaller where the map has less room. */
+.desktop-pin-preview img {
+    display: block;
+    max-width: 320px;
+    max-height: 320px;
+}
+
+.desktop-pin-preview span {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 2px 6px;
+    font-weight: bold;
+    color: var(--color-gold-one);
+    background-color: rgb(0 0 0 / 0.75);
+    border-radius: 4px;
+}

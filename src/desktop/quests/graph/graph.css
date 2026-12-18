@@ -1,0 +1,120 @@
+/* The first child of a column as tall as the free space: it may shrink with it. */
+.desktop-graph-panel {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    margin: 12px 0 8px;
+}
+
+.desktop-graph-head {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    align-items: baseline;
+    border-bottom: 1px solid #555;
+}
+
+.desktop-graph-head .desktop-section-header {
+    flex: 1;
+    width: auto;
+    border-bottom: 0;
+}
+
+.desktop-graph-tools {
+    display: flex;
+    gap: 4px;
+}
+
+.desktop-graph-tools button {
+    height: auto;
+    min-width: 28px;
+    padding: 1px 10px;
+    font: inherit;
+    font-size: 13px;
+    color: inherit;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #555;
+    border-radius: 10px;
+}
+
+.desktop-graph-tools button:hover {
+    border-color: #9a8866;
+}
+
+.desktop-graph-area {
+    position: relative;
+    min-height: 160px;
+    margin-top: 6px;
+}
+
+.desktop-graph-fill {
+    position: absolute;
+    inset: 0;
+}
+
+.desktop-graph-failed {
+    padding: 12px 16px;
+    color: #f2a93b;
+}
+
+.desktop-graph-legend {
+    display: flex;
+    flex-wrap: wrap;
+    flex: none;
+    gap: 4px 14px;
+    padding: 0;
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: #b8b8b8;
+    list-style: none;
+}
+
+.desktop-graph-legend li {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+
+.desktop-graph-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+
+.desktop-graph-key {
+    color: #8f8b7e;
+}
+
+.desktop-graph-key-gate {
+    color: #b8963a;
+}
+
+.desktop-graph-fail-text,
+.desktop-graph-key-fail {
+    color: #d8594a;
+}
+
+/* A thin line to drag, with a bigger place to catch it. */
+.desktop-graph-handle {
+    position: relative;
+    flex: none;
+    height: 10px;
+    margin-top: 4px;
+    cursor: row-resize;
+    user-select: none;
+    touch-action: none;
+}
+
+.desktop-graph-handle::after {
+    position: absolute;
+    inset: 4px 0;
+    content: "";
+    background: #555;
+}
+
+.desktop-graph-handle:hover::after,
+.desktop-graph-handle:focus-visible::after {
+    background: #9a8866;
+}

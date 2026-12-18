@@ -115,6 +115,17 @@ function getScaledBounds(bounds, scaleFactor) {
     return newBounds;
 }
 
+// Panes of the desktop app's player layers, above the markers (600) and tooltips (650) and
+// below the popups (700).
+function getPlayerPane(map, name, zIndex) {
+    let pane = map.getPane(name);
+    if (!pane) {
+        pane = map.createPane(name);
+        pane.style.zIndex = zIndex;
+    }
+    return pane;
+}
+
 function checkMarkerBounds(position, markerBounds) {
     if (position.x < markerBounds.TL.x) {
         markerBounds.TL.x = position.x;
@@ -280,7 +291,11 @@ function addElevation(item, popup) {
     }
 }
 
-function Map() {
+/**
+ * @param {{ companion?: object }} props Only the desktop app passes `companion`, the same object for
+ * the page's whole life: it is told when a map is drawn and may add to the quest popups.
+ */
+function Map({ companion }) {
     let { currentMap } = useParams();
     const [searchParams] = useSearchParams();
 
@@ -340,6 +355,11 @@ function Map() {
     });
 
     const playerPosition = useSelector((state) => state.settings.playerPosition);
+    // Only the desktop app has a position slice; on the website this is undefined.
+    const playerTrail = useSelector((state) => state.position?.trail);
+    const hasPlayerTrail = useSelector((state) => state.position !== undefined);
+    // Quests the desktop player stars; undefined on the website.
+    const trackedQuests = useSelector((state) => state.tracker?.data.tracked);
     // if playerPosition is set, user already has used TarkovMonitor
     // so we can hide the TarkovMonitor link in the settings control
     const playerPositionUsedRef = useRef(!!playerPosition);
@@ -1220,7 +1240,8 @@ function Map() {
         //map.fitWorld({maxZoom: 0, animate: false});
         //map.setView(L.latLngBounds(bounds).getCenter(), 2, {animate: false});
         map.fitBounds(L.latLngBounds(bounds));
-    }, [currentMap, tMaps, updateSavedMapSettings, addLayer]);
+        companion?.onMapDrawn(map, currentMap, activateMarkerLayer);
+    }, [currentMap, tMaps, updateSavedMapSettings, addLayer, companion]);
 
     // load markers from API maps data
     useEffect(() => {
@@ -1710,8 +1731,13 @@ function Map() {
             if (hiddenTasks.includes(quest.id)) {
                 classes.push("hidden-task");
             }
+            if (trackedQuests?.includes(quest.id)) {
+                classes.push("tracked-quest-marker");
+            }
             return classes.join(" ");
         };
+        // Tracked quests get a bigger pin that stays above the others.
+        const isTracked = (quest) => !!trackedQuests?.includes(quest.id);
         for (const quest of quests) {
             for (const obj of quest.objectives) {
                 if (obj.possibleLocations) {
@@ -1729,8 +1755,8 @@ function Map() {
                             questSet.add(quest);
                             const questItemIcon = L.icon({
                                 iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/quest_item.png`,
-                                iconSize: [24, 24],
-                                popupAnchor: [0, -12],
+                                iconSize: isTracked(quest) ? [34, 34] : [24, 24],
+                                popupAnchor: isTracked(quest) ? [0, -17] : [0, -12],
                                 className: getMarkerClass(quest, obj),
                             });
                             const questItemMarker = L.marker(pos(position), {
@@ -1740,6 +1766,7 @@ function Map() {
                                 id: obj.questItem.id,
                                 questId: quest.id,
                                 riseOnHover: true,
+                                zIndexOffset: isTracked(quest) ? 500 : 0,
                             });
                             const popupContent = L.DomUtil.create("div");
                             const questLink = getReactLink(`/task/${quest.normalizedName}`, quest.name);
@@ -1749,6 +1776,7 @@ function Map() {
                             questItemImage.setAttribute("src", `${obj.questItem.baseImageLink}`);
                             questItem.append(`${obj.questItem.name}`);
                             addElevation({ position }, popupContent);
+                            companion?.decoratePopup(popupContent, questLink, quest, obj);
                             questItemMarker.bindPopup(L.popup().setContent(popupContent));
                             questItemMarker.on("add", checkMarkerForActiveLayers);
                             questItemMarker.on("click", activateMarkerLayer);
@@ -1774,8 +1802,8 @@ function Map() {
                         });
                         const zoneIcon = L.icon({
                             iconUrl: `${process.env.PUBLIC_URL}/maps/interactive/quest_objective.png`,
-                            iconSize: [24, 24],
-                            popupAnchor: [0, -12],
+                            iconSize: isTracked(quest) ? [34, 34] : [24, 24],
+                            popupAnchor: isTracked(quest) ? [0, -17] : [0, -12],
                             className: getMarkerClass(quest, obj),
                         });
 
@@ -1789,6 +1817,7 @@ function Map() {
                             id: zone.id,
                             questId: quest.id,
                             riseOnHover: true,
+                            zIndexOffset: isTracked(quest) ? 500 : 0,
                         });
                         /*zoneMarker.on('click', (e) => {
                             rect._path.classList.toggle('not-shown');
@@ -1797,11 +1826,12 @@ function Map() {
                         zoneMarker.on("mouseout", mouseHoverOutline);
                         zoneMarker.on("click", toggleForceOutline);
                         const popupContent = L.DomUtil.create("div");
-                        const questLink = L.DomUtil.create("div", undefined, popupContent);
-                        questLink.append(getReactLink(`/task/${quest.normalizedName}`, quest.name));
+                        const questLink = getReactLink(`/task/${quest.normalizedName}`, quest.name);
+                        L.DomUtil.create("div", undefined, popupContent).append(questLink);
                         const objectiveText = L.DomUtil.create("div", undefined, popupContent);
                         objectiveText.textContent = `- ${obj.description}`;
                         addElevation(zone, popupContent);
+                        companion?.decoratePopup(popupContent, questLink, quest, obj);
                         zoneMarker.bindPopup(L.popup().setContent(popupContent));
                         zoneMarker.on("add", checkMarkerForActiveLayers);
                         L.layerGroup([rect, zoneMarker]).addTo(questObjectives);
@@ -1824,7 +1854,7 @@ function Map() {
         }
         refreshMapSearch();
         mapRef.current?.searchControl?.setTasks([...questSet].sort((a, b) => a.name.localeCompare(b.name)));
-    }, [mapData, quests, addLayer]);
+    }, [mapData, quests, trackedQuests, addLayer, companion]);
 
     // for markers requiring game items
     useEffect(() => {
@@ -2200,7 +2230,12 @@ function Map() {
                 //className: layerIncludesMarker(heightLayer, item) ? '' : 'off-level',
             });
 
+            if (hasPlayerTrail) {
+                getPlayerPane(map, "player-position", 652);
+            }
             const positionMarker = L.marker(pos(playerPosition.position), {
+                // On the desktop the arrow stays above its trail.
+                ...(hasPlayerTrail && { pane: "player-position" }),
                 icon: playerIcon,
                 zIndexOffset: 1000,
                 position: playerPosition.position,
@@ -2221,7 +2256,45 @@ function Map() {
             mapRef.current.panTo(pos(playerPosition.position), { animate: true });
             refreshMapSearch();
         }
-    }, [mapData, playerPosition, addLayer, dispatch, tMaps]);
+    }, [mapData, playerPosition, hasPlayerTrail, addLayer, dispatch, tMaps]);
+
+    useEffect(() => {
+        // The website has no trail; leave the map alone there.
+        if (playerTrail === undefined) {
+            return;
+        }
+        if (!mapData || mapData.projection !== "interactive") {
+            return;
+        }
+        const map = mapRef.current;
+        if (!map?.options.baseData) {
+            return;
+        }
+
+        map.layerControl.removeLayerFromMap("player-trail");
+
+        if (playerTrail?.map === mapData.key && playerTrail.points.length >= 2) {
+            getPlayerPane(map, "player-trail", 651).style.pointerEvents = "none";
+            const options = { pane: "player-trail", interactive: false };
+            const trailLayer = L.layerGroup();
+            const line = playerTrail.points.map((point) => pos(point.position));
+            // The black line is the border that tells the trail from the roads.
+            L.polyline(line, { ...options, color: "#000", weight: 7, opacity: 0.7 }).addTo(trailLayer);
+            L.polyline(line, { ...options, color: "#ffd60a", weight: 3, opacity: 1 }).addTo(trailLayer);
+            // The player arrow marks the last point.
+            for (const point of playerTrail.points.slice(0, -1)) {
+                L.circleMarker(pos(point.position), {
+                    ...options,
+                    radius: 5,
+                    color: "#000",
+                    weight: 2,
+                    fillColor: "#ffd60a",
+                    fillOpacity: 1,
+                }).addTo(trailLayer);
+            }
+            addLayer(trailLayer, "player-trail", "Landmarks", tMaps("Player trail"));
+        }
+    }, [mapData, playerTrail, addLayer, tMaps]);
 
     if (!mapData) {
         return <ErrorPage />;

@@ -60,10 +60,15 @@ const selectItems = (state) => state.items.data;
 // which changes on every data refresh) don't rebuild every quest
 const selectGameModeSettings = (state) => state.settings[state.settings.gameMode];
 const selectGameMode = (state) => state.settings.gameMode;
+// Desktop app only (src/desktop/tracker): the objectives that get a map pin. When it is an
+// array, quest.active and objective.complete follow it; the website has no tracker slice,
+// so it stays undefined there and nothing changes.
+const selectTrackerPins = (state) => state.tracker?.shownObjectiveIds;
 
 export const selectQuestsWithActive = createSelector(
-    [selectQuests, selectTraders, selectItems, selectGameModeSettings, selectGameMode],
-    (quests, traders, items, gameModeSettings, gameMode) => {
+    [selectQuests, selectTraders, selectItems, selectGameModeSettings, selectGameMode, selectTrackerPins],
+    (quests, traders, items, gameModeSettings, gameMode, trackerPins) => {
+        const pinned = Array.isArray(trackerPins) ? new Set(trackerPins) : null;
         const settings = { gameMode, [gameMode]: gameModeSettings };
         const questStatus = {
             complete: (id) => {
@@ -141,7 +146,9 @@ export const selectQuestsWithActive = createSelector(
                         return false;
                     }
                     const obj = { ...o };
-                    obj.complete = settings[settings.gameMode].objectivesCompleted?.includes(obj.id) || false;
+                    obj.complete = pinned
+                        ? !pinned.has(obj.id)
+                        : settings[settings.gameMode].objectivesCompleted?.includes(obj.id) || false;
                     if (obj.containsCategory) {
                         obj.containsCategory = obj.containsCategory.map((c) => {
                             const cat = { ...c };
@@ -153,7 +160,7 @@ export const selectQuestsWithActive = createSelector(
                     return obj;
                 })
                 .filter(Boolean);
-            quest.active = questStatus.active(quest.id);
+            quest.active = pinned ? quest.objectives.some((o) => pinned.has(o.id)) : questStatus.active(quest.id);
             const rewardKeys = ["startRewards", "finishRewards", "failureOutcome"];
             for (const rewardKey of rewardKeys) {
                 quest[rewardKey] = { ...quest[rewardKey] };

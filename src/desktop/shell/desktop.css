@@ -1,0 +1,91 @@
+/* The bar and the banner. The fork's map page sizes itself to the window height minus
+   `.navigation`, so this element carries that class. Sticky, so a banner can't be scrolled away;
+   above Leaflet's controls (up to 1000), below the dialogs (1300). */
+.desktop-top {
+    position: sticky;
+    top: 0;
+    z-index: 1100;
+}
+
+.desktop-bar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 12px;
+    background-color: #000;
+    border-bottom: 1px solid #333;
+    font-size: 14px;
+}
+
+.desktop-banner {
+    padding: 4px 12px;
+    color: #f2a93b;
+    background-color: #000;
+    border-bottom: 1px solid #333;
+    font-size: 14px;
+}
+
+.desktop-tab {
+    padding: 4px 10px;
+    font-weight: bold;
+    color: #b8b8b8;
+    cursor: pointer;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+}
+
+.desktop-tab-error {
+    padding: 12px 16px;
+    color: #f2a93b;
+}
+
+.desktop-tab-active {
+    color: inherit;
+    border-bottom-color: #9a8866;
+}
+
+.desktop-map-select {
+    padding: 2px 4px;
+    color: inherit;
+    background-color: #1b1919;
+    border: 1px solid #444;
+}
+
+.desktop-status {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #b8b8b8;
+}
+
+.desktop-status-problem {
+    color: #f2a93b;
+}
+
+.desktop-settings-button {
+    padding: 2px 8px;
+    color: inherit;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #444;
+}
+
+/* The select menus. Dark like the dialogs: the theme does that for MuiDialog only. */
+.MuiMenu-root .MuiMenu-paper {
+    background-color: var(--color-gunmetal-dark);
+}
+
+/* The name over the photos of a place that is gone, in the settings. */
+.desktop-lost-place {
+    margin: 10px 0 4px;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    color: #b8b8b8;
+}
+
+/* On the Map tab "Marked as done" shows at the bottom too: a long message must not cover its Undo. */
+.desktop-map ~ .desktop-photo-message {
+    bottom: 88px;
+}

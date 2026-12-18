@@ -1,0 +1,62 @@
+/* Fills the place it is given. */
+.desktop-graph-canvas {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    user-select: none;
+    background-color: #121210;
+}
+
+.desktop-graph-drawing {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+/* On top of the drawing; the mouse goes through. Their places are set with transform. */
+.desktop-graph-names {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.desktop-graph-names > span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    font-size: 13px;
+    font-weight: bold;
+    line-height: 16px;
+    text-shadow:
+        0 0 3px #000,
+        0 0 3px #000,
+        0 1px 2px #000;
+    white-space: nowrap;
+    visibility: hidden; /* until the camera has its place */
+}
+
+.desktop-graph-tip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: 320px;
+    padding: 6px 10px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #ddd;
+    pointer-events: none;
+    background-color: #000;
+    border: 1px solid #555;
+    border-radius: 4px;
+}
+
+.desktop-graph-tip-name {
+    font-weight: bold;
+    color: #fff;
+}
+
+.desktop-graph-tip-needs {
+    margin-top: 4px;
+    color: #b8b8b8;
+}

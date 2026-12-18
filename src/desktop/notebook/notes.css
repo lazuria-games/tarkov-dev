@@ -1,0 +1,85 @@
+.desktop-notes {
+    margin-top: 8px;
+}
+
+.desktop-notes-title {
+    margin: 0 0 4px;
+    font-size: 14px;
+    color: #b8b8b8;
+}
+
+.desktop-notes-button {
+    height: auto;
+    padding: 2px 10px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #e0e0e0;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #555;
+    border-radius: 3px;
+}
+
+.desktop-notes-text {
+    overflow-wrap: anywhere;
+}
+
+/* Single line breaks stay; only paragraphs, so lists, tables and quotes gain no empty lines. */
+.desktop-notes-text p {
+    white-space: pre-line;
+}
+
+.desktop-notes-text > :first-child {
+    margin-top: 0;
+}
+
+.desktop-notes-text > :last-child {
+    margin-bottom: 0;
+}
+
+.desktop-notes-text a {
+    color: #9fd0ff;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.desktop-notes-text img {
+    max-width: 100%;
+    height: auto;
+}
+
+.desktop-notes-text code {
+    padding: 1px 4px;
+    font-family: "Consolas", monospace;
+    background: #1e1e1e;
+    border-radius: 3px;
+}
+
+.desktop-notes-text pre {
+    padding: 8px;
+    overflow-x: auto;
+    background: #1e1e1e;
+    border-radius: 3px;
+}
+
+.desktop-notes-text pre code {
+    padding: 0;
+    background: none;
+}
+
+.desktop-notes-text blockquote {
+    padding-left: 10px;
+    margin: 8px 0;
+    color: #b8b8b8;
+    border-left: 3px solid #555;
+}
+
+.desktop-notes-text table {
+    border-collapse: collapse;
+}
+
+.desktop-notes-text th,
+.desktop-notes-text td {
+    padding: 3px 8px;
+    border: 1px solid #555;
+}

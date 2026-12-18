@@ -1,0 +1,52 @@
+/* Two classes: Leaflet's own `display: block` would win when its styles load later. */
+.leaflet-marker-icon.desktop-focus-pin {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid #e5e200;
+    border-radius: 50%;
+    box-shadow: 0 0 8px 4px rgb(0 0 0 / 0.8);
+}
+
+.desktop-focus-pin img {
+    width: 24px;
+    height: 24px;
+}
+
+/* On its own element: Leaflet positions the pin with a transform. */
+.desktop-focus-pin::after {
+    position: absolute;
+    inset: -3px;
+    pointer-events: none;
+    content: "";
+    border: 3px solid #e5e200;
+    border-radius: 50%;
+    animation: desktop-focus-pulse 1.4s ease-out infinite;
+}
+
+@keyframes desktop-focus-pulse {
+    from {
+        opacity: 0.9;
+        transform: scale(1);
+    }
+
+    to {
+        opacity: 0;
+        transform: scale(2);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .desktop-focus-pin::after {
+        animation: none;
+    }
+}
+
+.desktop-pin-done {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 8px;
+    cursor: pointer;
+}

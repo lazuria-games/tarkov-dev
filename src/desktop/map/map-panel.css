@@ -1,0 +1,241 @@
+/* The panel and, in the rest of the row, the map. */
+.desktop-map {
+    display: flex;
+    align-items: flex-start;
+}
+
+.desktop-map-area {
+    position: relative; /* the message is placed in it */
+    flex: 1;
+    min-width: 0;
+}
+
+/* Another pin can only be edited once this one is saved or given up. */
+.desktop-pin-editing .desktop-own-pin-edit {
+    display: none;
+}
+
+/* At the bottom of the map instead of the window; above Leaflet's controls (up to 1000). */
+.desktop-map-area .desktop-map-message {
+    position: absolute;
+    z-index: 1001;
+}
+
+/* Dark like the dialogs: the theme does that for MuiDialog only. */
+.desktop-map-message .MuiSnackbarContent-root {
+    color: var(--color-gold-one);
+    background-color: var(--color-gunmetal-dark);
+    border: 1px solid #444;
+}
+
+.desktop-map-undo {
+    height: auto;
+    padding: 4px 10px;
+    font-weight: bold;
+    color: #e5e200;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #444;
+}
+
+/* Beside the map, which takes the rest of the row. Scrolls on its own, and never sideways. */
+.desktop-panel {
+    flex: 0 0 300px;
+    width: 300px;
+    height: calc(100vh - var(--desktop-bar-height, 53px));
+    padding: 6px 10px 16px;
+    overflow: hidden auto;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    color-scheme: dark; /* the scrollbar */
+    background-color: var(--color-gunmetal-dark);
+    border-right: 1px solid #333;
+}
+
+.desktop-panel-closed {
+    flex-basis: 32px;
+    width: 32px;
+    padding: 6px 2px;
+}
+
+/* The site gives every button a gold background and a height of 40px. */
+.desktop-panel-icon {
+    display: inline-flex;
+    flex: 0 0 26px;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 28px;
+    padding: 0;
+    font-size: 18px;
+    line-height: 1;
+    color: inherit;
+    background: none;
+    border: 0;
+}
+
+button.desktop-panel-icon {
+    cursor: pointer;
+}
+
+.desktop-panel-icon-off {
+    color: #777;
+}
+
+.desktop-panel-star {
+    color: #e5e200;
+}
+
+.desktop-panel-star[aria-pressed="false"] {
+    color: #999;
+}
+
+.desktop-panel-note {
+    font-size: 12px;
+    color: #b8b8b8;
+}
+
+.desktop-panel-alls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.desktop-panel-all {
+    height: auto;
+    padding: 2px 8px;
+    color: inherit;
+    cursor: pointer;
+    background: none;
+    border: 1px solid #444;
+}
+
+.desktop-panel-all:disabled {
+    cursor: default;
+    opacity: 0.4;
+}
+
+.desktop-panel-quest {
+    border-bottom: 1px solid #333;
+}
+
+.desktop-panel-quest-row {
+    display: flex;
+    align-items: flex-start;
+}
+
+.desktop-panel-quest-open {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    align-items: baseline;
+    min-width: 0;
+    height: auto;
+    min-height: 28px;
+    padding: 5px 0 5px 4px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    background: none;
+    border: 0;
+}
+
+.desktop-panel-quest-name {
+    flex: 1;
+    min-width: 0;
+}
+
+.desktop-panel-quest-open .desktop-panel-note {
+    white-space: nowrap;
+}
+
+.desktop-panel-objectives {
+    padding: 0 0 6px 18px;
+}
+
+.desktop-panel-objective {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+}
+
+.desktop-panel-objective-text {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0; /* long texts of two objectives would touch */
+}
+
+/* The layer control, outside the map. What it took from .leaflet-container is set again here. */
+.desktop-panel-layers {
+    font-family: "Helvetica Neue", "Arial", "Helvetica", sans-serif;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.desktop-panel-layers a {
+    color: #0078a8;
+}
+
+/* The panel is its frame now. */
+.desktop-panel-layers .leaflet-control-layers {
+    z-index: auto;
+    float: none;
+    padding: 0;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* The control writes a height for the map's corner on this element; the panel scrolls instead. */
+.desktop-panel-layers .leaflet-control-layers-list {
+    height: auto !important;
+    padding-right: 0;
+    overflow: visible;
+}
+
+/* The player's pins without a group come last. */
+.desktop-panel-layers .leaflet-control-layers-overlays {
+    display: flex;
+    flex-direction: column;
+}
+
+.desktop-panel-layers .leaflet-control-layers-group[data-key="Customized"] {
+    order: 1;
+}
+
+/* Leaflet pulls it out to the edges of the frame that is gone. */
+.desktop-panel-layers .leaflet-control-layers-separator {
+    margin: 5px 0;
+}
+
+/* The search box's Task Filter: the panel's eyes replace it. */
+.maps-search-wrapper .maps-search-wrapper-task-filter-title,
+.maps-search-wrapper .maps-search-task-filter,
+.maps-search-wrapper .maps-search-wrapper-reset-task-filter,
+.maps-search-wrapper .maps-search-task-list {
+    display: none;
+}
+
+/* "Don't collapse layers control": in the panel it never collapses. */
+.leaflet-control-map-settings [for="expandMapLegend"] {
+    display: none;
+}
+
+/* The photos in a pin's popup, whose width pin-photos.css sets. */
+.desktop-pin-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 8px;
+}
+
+/* A long list scrolls instead of making the popup taller than the map, and the page never with it. */
+.desktop-pin-strip .desktop-photo-list {
+    max-height: 170px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    color-scheme: dark; /* the scrollbar */
+}

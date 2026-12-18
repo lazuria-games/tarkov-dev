@@ -1,0 +1,46 @@
+/* While places are chosen on the map, its pins and shapes let clicks through. */
+.leaflet-container.desktop-placing {
+    cursor: crosshair;
+}
+
+.desktop-placing .leaflet-interactive {
+    pointer-events: none !important;
+}
+
+.leaflet-marker-icon.desktop-draft-pin,
+.leaflet-marker-icon.desktop-draft-square,
+.leaflet-marker-icon.desktop-draft-dot,
+.leaflet-interactive.desktop-draft-shape {
+    cursor: move;
+}
+
+/* Also past the map's edge, and over a circle's drag, where the pointer leaves the handle. */
+.desktop-pin-dragging,
+.desktop-pin-dragging * {
+    cursor: grabbing !important;
+}
+
+.desktop-draft-square,
+.desktop-draft-dot {
+    box-sizing: border-box;
+    background-color: #fff;
+    border: 2px solid #141412;
+}
+
+.desktop-draft-dot {
+    border-width: 1px;
+    border-radius: 50%;
+    opacity: 0.5;
+}
+
+.desktop-draft-dot:hover {
+    opacity: 1;
+}
+
+/* The map's search hides whatever it doesn't find. Two classes: the page's styles load later. */
+.desktop-draft-pin.not-shown,
+.desktop-draft-square.not-shown,
+.desktop-draft-dot.not-shown,
+.desktop-draft-shape.not-shown {
+    display: block;
+}

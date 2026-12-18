@@ -1,0 +1,89 @@
+import L from "leaflet";
+
+import type { Pin } from "../quests/quest-pins";
+import { goToSpots } from "./go-to";
+import "./focus-pins.css";
+
+const PANE = "focus-pins";
+const IMAGES = { item: "quest_item.png", zone: "quest_objective.png" };
+
+const latLng = (position: Pin["position"]): L.LatLngTuple => [position.z, position.x];
+
+// Draws the pins on top of the map and moves the map to them. Returns a function that removes them.
+export function showFocusPins(
+    map: L.Map,
+    pins: Pin[],
+    options: {
+        title: string;
+        popup: (pin: Pin) => HTMLElement;
+        onLevel?: (marker: L.Marker) => void; // shows the floor of a single pin
+        onGone: () => void; // the player clicked the map or closed the popup
+    },
+): () => void {
+    if (!map.getPane(PANE)) {
+        // Above the player's arrow (652), below the popups (700).
+        map.createPane(PANE).style.zIndex = "660";
+    }
+
+    const markers = pins.map((pin) =>
+        L.marker(latLng(pin.position), {
+            pane: PANE,
+            icon: L.divIcon({
+                className: "desktop-focus-pin",
+                html: `<img src="${process.env.PUBLIC_URL}/maps/interactive/${IMAGES[pin.kind]}" alt="" />`,
+                iconSize: [34, 34],
+                popupAnchor: [0, -17],
+            }),
+            title: options.title,
+            riseOnHover: true,
+            zIndexOffset: 1000, // above the outlines, which share the pane
+            // Like the page's own markers: `onLevel` reads them.
+            position: pin.position,
+            top: pin.top,
+            bottom: pin.bottom,
+        }).bindPopup(options.popup(pin)),
+    );
+    const outlines = pins.flatMap((pin) =>
+        pin.outline
+            ? [L.polygon(pin.outline.map(latLng), { pane: PANE, color: "#e5e200", weight: 1, interactive: false })]
+            : [],
+    );
+    const layer = L.layerGroup([...outlines, ...markers]).addTo(map);
+
+    const stopGoing = goToSpots(
+        map,
+        pins.map((pin) => latLng(pin.position)),
+    );
+
+    if (markers.length === 1) {
+        options.onLevel?.(markers[0]);
+        markers[0].openPopup();
+    }
+
+    let over = false; // reported or removed
+    const gone = () => {
+        if (!over) {
+            over = true;
+            options.onGone();
+        }
+    };
+    // Opening another pin's popup closes this one first, so look again once that is done.
+    const popupClosed = () => {
+        setTimeout(() => {
+            if (!markers.some((marker) => marker.isPopupOpen())) {
+                gone();
+            }
+        });
+    };
+    map.on("click", gone);
+    for (const marker of markers) {
+        marker.on("popupclose", popupClosed);
+    }
+
+    return () => {
+        over = true;
+        stopGoing();
+        map.off("click", gone);
+        layer.remove();
+    };
+}
