@@ -1,7 +1,9 @@
-// Pulls the repo paths out of a Markdown text, so a test can check that every file or folder the
-// Companion's docs name (CLAUDE.md and docs/companion/) still exists. A path is an inline code span,
-// or a word on a line of a fenced block, that starts with a repo folder or is one of the root files.
-// Patterns and placeholders (*, <, >, %) are skipped, and a ":suffix" (function name, line) is cut.
+// Reads what a Markdown text of the Companion's docs (CLAUDE.md and docs/companion/) points at, so a
+// test can check that it still exists:
+// - repo paths: an inline code span, or a word on a line of a fenced block, that starts with a repo
+//   folder or is one of the root files. Patterns and placeholders (*, <, >, %) are skipped, and a
+//   ":suffix" (function name, line) is cut;
+// - relative links to other pages, without their anchor.
 
 const ROOT_FOLDERS = ["src/", "src-tauri/", "docs/", "scripts/", "public/"];
 
@@ -28,32 +30,59 @@ function asRepoPath(candidate: string): string | undefined {
     return undefined;
 }
 
-function candidates(markdown: string): string[] {
-    const found: string[] = [];
-    let inFence = false;
-    for (const line of markdown.split(/\r?\n/)) {
-        if (line.trimStart().startsWith("```")) {
-            inFence = !inFence;
-            continue;
-        }
-        if (inFence) {
-            found.push(...line.split(/\s+/).filter(Boolean));
+type Line = { text: string; inFence: boolean };
+
+// A fence ends at a line of its own character only, at least as long as the one that opened it.
+function contentLines(markdown: string): Line[] {
+    const lines: Line[] = [];
+    let fence: string | null = null;
+    for (const text of markdown.split(/\r?\n/)) {
+        const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(text);
+        if (fence === null && marker) {
+            fence = marker[1];
+        } else if (fence !== null && marker?.[1].startsWith(fence) && marker[2].trim() === "") {
+            fence = null;
         } else {
-            for (const match of line.matchAll(/`([^`]+)`/g)) {
-                found.push(match[1].trim());
-            }
+            lines.push({ text, inFence: fence !== null });
         }
     }
-    return found;
+    return lines;
+}
+
+const CODE_SPAN = /`([^`]+)`/g;
+
+function candidates({ text, inFence }: Line): string[] {
+    if (inFence) {
+        return text.split(/\s+/).map((word) => word.replace(/[,;.)]+$/, ""));
+    }
+    return [...text.matchAll(CODE_SPAN)].map((match) => match[1].trim());
 }
 
 export function docPaths(markdown: string): string[] {
-    const paths: string[] = [];
-    for (const candidate of candidates(markdown)) {
-        const path = asRepoPath(candidate);
-        if (path !== undefined && !paths.includes(path)) {
-            paths.push(path);
-        }
+    const paths = contentLines(markdown)
+        .flatMap(candidates)
+        .map(asRepoPath)
+        .filter((path) => path !== undefined);
+    return [...new Set(paths)];
+}
+
+export function docLinks(markdown: string): string[] {
+    const targets = contentLines(markdown)
+        .filter((line) => !line.inFence)
+        .flatMap((line) => [...line.text.replace(CODE_SPAN, "").matchAll(/\]\(([^)\s]+)\)/g)])
+        .map((match) => match[1])
+        .filter((target) => !/^[a-z]+:/i.test(target))
+        .map((target) => target.split("#")[0])
+        .filter((target) => target !== "");
+    return [...new Set(targets)];
+}
+
+// True for a listed file, or a folder that holds one. The case counts, as it does on GitHub: the disk
+// of a Windows PC would also find a path typed with the wrong one.
+export function isRepoPath(path: string, files: ReadonlySet<string>): boolean {
+    if (files.has(path)) {
+        return true;
     }
-    return paths;
+    const folder = path.endsWith("/") ? path : `${path}/`;
+    return [...files].some((file) => file.startsWith(folder));
 }
