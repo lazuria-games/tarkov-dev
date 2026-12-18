@@ -1,6 +1,6 @@
 // Reads what a Markdown text of the Companion's docs (CLAUDE.md and docs/companion/) points at, so a
 // test can check that it still exists:
-// - repo paths: an inline code span, or a word on a line of a fenced block, that starts with a repo
+// - repo paths: a word of an inline code span or of a fenced block that starts with a repo
 //   folder or is one of the root files. Patterns and placeholders (*, <, >, %) are skipped, and a
 //   ":suffix" (function name, line) is cut;
 // - relative links to other pages, without their anchor.
@@ -52,10 +52,8 @@ function contentLines(markdown: string): Line[] {
 const CODE_SPAN = /`([^`]+)`/g;
 
 function candidates({ text, inFence }: Line): string[] {
-    if (inFence) {
-        return text.split(/\s+/).map((word) => word.replace(/[,;.)]+$/, ""));
-    }
-    return [...text.matchAll(CODE_SPAN)].map((match) => match[1].trim());
+    const code = inFence ? [text] : [...text.matchAll(CODE_SPAN)].map((match) => match[1]);
+    return code.flatMap((part) => part.split(/\s+/)).map((word) => word.replace(/[,;.)]+$/, ""));
 }
 
 export function docPaths(markdown: string): string[] {

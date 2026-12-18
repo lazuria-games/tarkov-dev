@@ -146,3 +146,7 @@ test("a path exists only with its exact case", () => {
     expect(isRepoPath("src/desktop/Store.ts", files)).toBe(false);
     expect(isRepoPath("src/desk", files)).toBe(false);
 });
+
+test("takes the path of a command", () => {
+    expect(docPaths("Run `pnpm test src/desktop/fir`.")).toEqual(["src/desktop/fir"]);
+});
