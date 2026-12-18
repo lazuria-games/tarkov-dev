@@ -1,6 +1,6 @@
 # FIR items: planning by origin, category rules and filters
 
-Date: 2026-12-17 · Status: reviewed, awaiting the player's approval · Branch `feat/desktop-companion`
+Date: 2026-12-17 · Status: built · Branch `feat/desktop-companion`
 
 Builds on `2026-12-12-desktop-round-2-design.md` (Stage 1: FIR items by category or own category). Its
 goals, non-goals and anti-goals still hold.
