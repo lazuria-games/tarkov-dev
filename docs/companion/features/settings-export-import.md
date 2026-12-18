@@ -28,7 +28,11 @@ risky, and now and then. It never replaces an older export.
 
 ## Bringing back lost progress
 
-**You have an export:** use "Import progress file…". It is the safest way.
+**You have an export:** use "Import progress file…". It is the safest way: a .zip has the photos too.
+
+If the app says at the top that `progress.json` was made by a newer version, just update the app. If it says the file could not be used or
+read, do steps 1 to 4 below first, then open the app and import. It starts empty, which
+is expected. While that message shows, nothing you do or import is kept, and an export made then doesn't have your progress.
 
 **You don't:** the app keeps two kinds of copies in its own folder.
 
@@ -40,20 +44,27 @@ risky, and now and then. It never replaces an older export.
 
 1. **Close the app.** While it is open, it saves over these files.
 2. Press Win+R, paste `%APPDATA%\dev.lazuria.tarkov-companion` and press Enter.
-3. **Copy the whole folder** somewhere else, such as the Desktop. If anything goes wrong, you still have it.
-4. Rename `progress.json` to `progress-broken.json`.
+3. **Copy the whole folder,** with its `photos` folder, somewhere else, such as the Desktop. **Keep this copy:** the app deletes photos that
+   its progress doesn't list.
+4. Rename `progress.json` to `progress-broken.json`. If Explorer shows no `.json` endings, turn on View > Show > File name extensions first.
 5. Make a copy of the file you want back and name the copy `progress.json`.
 6. Open the app and check your quests, notes and pins.
 
-Don't open and close the app to "see if it comes back": `progress.json.bak` is replaced at every save, so a good copy can be lost in seconds.
+An older file doesn't list newer photos, so they don't come back with it. Their images are still in the copy you made.
+
+Don't open and close the app to "see if it comes back". It saves soon after it opens, so a good `progress.json.bak`, and then your photos, can be
+lost in a few starts.
 
 ## Rules that matter
 
 - **The app saves by itself,** half a second after a change and once more when it closes.
 - **If the progress file can't be read, nothing is saved over it.** A message at the top says so, and stays there.
-- **Nothing is replaced without a backup.** If the export before an import fails, the import stops and nothing changes.
+- **"Import progress file…" always makes a backup first.** If the backup fails, the import stops and nothing changes.
+- **The two older tools' imports make no backup.** They act at once and can't be undone, so export first.
+- **An import doesn't undo what the game's logs say.** Quests you accepted or turned in after the export stay that way.
 - **A .json file has no photos.** Only the .zip brings them.
-- **Importing from Quest Viewer** adds its finished quests and its counts. What the logs or you said about a quest still wins.
+- **Importing from Quest Viewer** brings its finished quests, in place of those from an earlier Quest Viewer import, and its counts. A count
+  you already have for the same need is replaced. What the logs or you said about a quest still wins.
 - **Importing from Hideout Viewer** replaces your station levels and adds its counts. A count you already have for the same need is replaced.
 - **The app only reads the game's folders.** It never changes anything there.
 
@@ -68,11 +79,15 @@ Don't open and close the app to "see if it comes back": `progress.json.bak` is r
 | Backup export failed, nothing was replaced: … | Usually a full disk or a blocked Downloads folder. Fix that and try again |
 | Could not use progress.json: … | The file is damaged. Follow "Bringing back lost progress" |
 | progress.json was made by a newer version of the app. … | Update the app |
+| progress.json could not be read: … | Windows couldn't open the file. Restart the app. If it stays, follow "Bringing back lost progress" |
+| Replaced, but not saved: … | The import only lasts until the app closes. Follow "You have an export", above |
+| The photos could not be brought in, nothing was replaced: … | Try again, or use another export |
+| The file is no longer there. / The app no longer knows which file you picked. Pick it again. | Pick it again |
 | Progress not saved: … | The last save failed. The app tries again at the next change, and when it closes |
 
 ## Limits
 
-- There is no merge: an import replaces everything.
+- There is no merge: "Import progress file…" replaces everything but what the logs say.
 - There is no automatic backup other than the copies above. Exports are up to you.
 - The folders are typed in, there is no button to choose them.
 

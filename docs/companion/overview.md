@@ -5,7 +5,8 @@
 The player plays Escape from Tarkov in **PvE** with a second monitor. The Companion lives on that
 screen and keeps itself up to date by **reading files the game writes**: its log files (quests accepted
 and turned in, the map of the raid being loaded) and its screenshots (where the player stands and which
-way they face). The player never alt-tabs to feed it.
+way they face). The player never alt-tabs to feed it those; only
+objectives done and items owned are marked by hand.
 
 All game data (maps, quests, items, hideout, traders) comes from tarkov.dev, through the website code
 this repo is a fork of.

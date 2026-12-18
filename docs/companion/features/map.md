@@ -37,6 +37,7 @@ away when you click the map or close their popup.
 - **A dash instead of an eye** means there is nothing to show or hide: "no pins" when the quest has none on this map, "done" when every
   objective with a pin is ticked.
 - **Showing a quest with the eye goes back to Automatic.** Hiding it overrides Automatic until you show it again.
+  A quest that was only listed because you showed it leaves the list when you hide it.
 - **Versions of a map count as one for the list of quests.** The eye and the 📍 are about the version on screen.
 - **Objectives on other maps aren't listed,** only counted: "2 more on other maps".
 - **A 📍 also shows pins that are hidden or done.** Looking at them changes nothing.
@@ -46,7 +47,7 @@ away when you click the map or close their popup.
 
 - The map only draws maps that tarkov.dev has drawn.
 - Some objectives have no known place, so they have no pin.
-- Pins can't be moved. For a better spot, make your own pin or copy one.
+- The game's pins can't be moved or copied. For a better spot, make your own pin.
 
 ## In the code
 

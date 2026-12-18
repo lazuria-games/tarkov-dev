@@ -14,7 +14,7 @@ a quest, and what a quest leads to.
 
 | Line | Meaning |
 |---|---|
-| Solid | The quest has to be completed |
+| Solid | It has to be completed. For a few quests, accepting or failing it also counts |
 | Dotted | Accepting it is enough |
 | Red and dashed | It must have failed |
 
@@ -45,7 +45,7 @@ The chosen quest, everything it needs and everything it leads to stay bright. Th
 - A gate doesn't say how many of its quests you have done.
 - tarkov.dev doesn't give the loyalty level of a gate. It comes from a list made from the wiki. A gate missing from that list shows only
   the number of quests.
-- The graph is for the mouse. With the keyboard, the list has everything except the lines.
+- The graph is for the mouse. With the keyboard, the list has the same quests, but not the lines, the gates or what else a quest needs.
 
 ## In the code
 

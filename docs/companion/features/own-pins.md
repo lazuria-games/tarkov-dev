@@ -42,12 +42,13 @@ floor is the one on screen.
 
 ## Rules that matter
 
-- **An unsaved pin waits for you.** You can go to another map or tab and come back to it. It is lost when the app closes.
+- **An unsaved pin waits for you.** You can go to another map or tab and come back to it. It is lost when the app closes or
+  when you import a progress file.
 - **One pin at a time on each map.** Save or cancel it before starting another.
 - **Changing the shape loses nothing during the edit.** Go from Line to Circle and back, and your line is still there.
 - **A pin's photos stay when you delete it.** They go to "Photos without a place" in Settings, and "Undo" puts them back on the pin.
 - **Versions of a map share pins.** One made on Factory is also on Night Factory.
-- **Saving a pin turns its group on** in Layers, so you always see what you saved.
+- **Each group in Layers has a "My pins" line** for yours. Saving a pin turns that line on, so you always see what you saved.
 - **If a floor leaves the map, its pins go to the ground floor.** They aren't lost.
 
 ## Limits

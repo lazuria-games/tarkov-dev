@@ -13,7 +13,7 @@ hideout level by hideout level. Type how many you have for each one.
 
 | Group by | Sections |
 |---|---|
-| Category | The game's handbook categories, such as Electronics. Every key is under Keys |
+| Category | The game's handbook categories, such as Electronics. Every key is under Keys, and "any of" rows that cross categories are under Mixed |
 | My categories | Yours, and "No category" at the end, split by Category or by Origin |
 | Origin | Trader, then quest. Then Hideout, station and level |
 
@@ -35,13 +35,15 @@ chosen in the graph.
 
 ## Rules that matter
 
-- **FIR and non-FIR are never added together.** An item needed both ways has two rows, and the second says "not FIR".
+- **FIR and non-FIR are never added together.** With "Show non-FIR items" on, an item needed both ways has two
+  rows, and one says "not FIR".
 - **What counts as needed:** quests of your faction that aren't turned in or failed, even locked ones, and hideout levels you haven't built.
 - **What is left out:** money, ignored quests, and what quests ask you to do with an item other than hand it over, such as planting it.
 - **What you have is counted per quest or hideout level,** never as one pile. Two you set aside for a quest don't count for the
   Lavatory.
 - **"Any of" rows** are for quests that accept one of several items. They are never joined with other rows.
-- **Items you have enough of go to the end** of their section.
+- **Items you have enough of go to the end** of their section. Under Origin, an item moves only when you have enough for everything that asks
+  for it.
 - **Marking a station as built also marks what it required,** and the app says which. The Stash is the exception: it never marks anything else, because
   some editions start with a higher one. Lowering a level changes only that station.
 - **Ignoring a quest changes nothing outside this tab.** Its state, pins and place in the Quests tab stay the same.
@@ -51,8 +53,8 @@ chosen in the graph.
 
 ### A whole item or one part of it
 
-Under My categories a row is the whole item. Under Origin it is only that quest's or level's part. Example: Mechanic's quest
-"Gunsmith - Part 1" asks for a Graphics card and Lavatory level 3 asks for two, and your category END GAME has a rule for Lavatory level 3.
+Under My categories a row is the whole item. Under Origin it is only that quest's or level's part. A made-up example: a
+quest asks for one Graphics card and Lavatory level 3 asks for two, and your category END GAME has a rule for Lavatory level 3.
 
 - **My categories:** one row in END GAME, with `0 / 3`. One part matches the rule, so the whole item is in.
 - **Origin:** `0 / 1` under the quest and `0 / 2` under the level. Each part is judged alone, so only the second is in END GAME, and
@@ -83,4 +85,4 @@ What is saved is in [progress-file.md](../data/progress-file.md). All folders: [
 ## Tests
 
 `pnpm test src/desktop/fir`. `src/desktop/fir/membership.test.ts` covers whole items against parts;
-`src/desktop/fir/FirPage.real-data.test.tsx` runs the page on real tarkov.dev data.
+`src/desktop/fir/FirPage.real-data.test.tsx` runs the page on data shaped like tarkov.dev's.

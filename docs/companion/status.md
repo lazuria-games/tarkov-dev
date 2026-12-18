@@ -33,7 +33,7 @@ As of **2026-12-18**. Changes when a stage lands.
 - "Available" quests may still need a level or loyalty the app doesn't know ([quest-tracker.md](features/quest-tracker.md)).
 - Items you have are typed in, because the app doesn't see your stash ([fir.md](features/fir.md)).
 - Your position is only as new as your last screenshot ([position.md](features/position.md)).
-- An import replaces everything, it doesn't merge ([settings-export-import.md](features/settings-export-import.md)).
+- Importing a progress file doesn't merge: it replaces everything but what the logs say ([settings-export-import.md](features/settings-export-import.md)).
 - The map draws its pins again after a tick, a star or new data, which closes an open popup.
 
 ## Ideas for later

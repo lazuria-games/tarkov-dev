@@ -3,7 +3,8 @@
 A desktop app for the second screen while playing Escape from Tarkov in PvE. It shows the raid's map
 with the pins that matter right now, follows quests on its own by reading the game's log files, lists
 the found-in-raid items worth keeping, shows where you are from your in-game screenshots, and keeps your
-own notes, photos, pins and drawings. You never need to alt-tab to keep it up to date.
+own notes, photos, pins and drawings. Quests, map and position update by themselves; objectives
+and item counts are yours to mark.
 
 These docs have two readers: the player, and Claude when it works on the code.
 

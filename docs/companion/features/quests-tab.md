@@ -12,7 +12,7 @@ Every quest of your faction, arranged the way you want, with its objectives, not
   one found-in-raid item). Any filter works with any grouping.
 - **Search** looks at quest names.
 
-**Track a quest** with its star. Tracked quests are also listed at the top, under "★ Tracked", and their pins are larger on
+**Track a quest** with its star. Those that pass the filters are also listed at the top, under "★ Tracked", and their pins are larger on
 the map, with a gold ring.
 
 **Make your own groups**, like "Raid night" or "Kappa". A quest can be in several. Add them on the quest's row,
@@ -62,4 +62,4 @@ own quest changes. Keep both when changing a row. All folders: [files-map.md](..
 ## Tests
 
 `pnpm test src/desktop/quests` and `pnpm test src/desktop/labels`. `src/desktop/quests/quest-sections.test.ts` covers grouping and
-filters; `src/desktop/quests/QuestsPage.real-data.test.tsx` runs the page on real tarkov.dev data.
+filters; `src/desktop/quests/QuestsPage.real-data.test.tsx` runs the page on data shaped like tarkov.dev's.

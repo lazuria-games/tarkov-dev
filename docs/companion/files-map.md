@@ -6,7 +6,7 @@ Where things live in the Companion's code. For how they fit together, see
 ## Conventions
 
 - Tests sit next to the file they test: `x.ts` and `x.test.ts`. Screen tests are `.test.tsx`; a few
-  use real tarkov.dev data (`*.real-data.test.tsx`).
+  use data shaped like tarkov.dev's through the real hooks and store (`*.real-data.test.tsx`).
 - A feature folder usually has `types.ts` (shapes and empty values), a `*Slice.ts` (Redux state and
   actions), `sanitize.ts` (reads its part of `progress.json`, repairing or dropping what has the wrong
   shape), components (`PascalCase.tsx`) and their `.css` beside them.
@@ -169,8 +169,8 @@ Feature page: [position.md](features/position.md).
 
 ## `src/desktop/docs-check/`
 
-`src/desktop/docs-check/doc-paths.ts` and its test: `pnpm test` fails when these docs name a path that
-no longer exists.
+`src/desktop/docs-check/doc-paths.ts` and its test: `pnpm test` fails when these docs name a path, or link
+a page, that no longer exists.
 
 ## Rust: `src-tauri/`
 

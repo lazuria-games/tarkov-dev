@@ -32,7 +32,7 @@ You can correct anything by hand:
   up to you.
 - **Pins**, on a quest or an objective: Automatic, Show or Hide.
 
-The first time it runs, the app reads all the logs still on the PC to rebuild your history. Settings can also import
+Every time it opens, the app reads all the logs still on the PC, so it also picks up quests done while it was closed. Settings can also import
 the progress of the older Quest Viewer.
 
 ## Rules that matter
@@ -43,8 +43,9 @@ the progress of the older Quest Viewer.
    correction of yours never blocks a newer event from the game.
 2. A quest you accepted or turned in means that the quests it needed done are turned in (inferred), all the way back.
    A state from the logs or from you is never overwritten this way.
-3. A quest that fails when another one is turned in becomes failed (inferred) when that happens.
-4. An accepted quest with every required objective ticked is ready to turn in.
+3. A quest that fails when another one is turned in becomes failed (inferred) when that happens. If you had
+   already accepted it, it stays Accepted: mark it Failed by hand.
+4. An accepted quest with every required objective ticked is ready to turn in, whichever rule made it accepted.
 5. Everything else is available or locked.
 
 "Not started" undoes what the logs said. "Automatic" removes your correction.

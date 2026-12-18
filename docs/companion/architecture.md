@@ -69,7 +69,7 @@ flowchart TB
         V["views: how each tab is grouped, filtered, collapsed"]
         N["notebook: quest notes, photo records"]
         P["pins: own pins and drawings"]
-        Pos["position: screenshot status, the raid's trail"]
+        Pos["position: the raid's trail"]
     end
     Saved[("progress.json")]
     T --> Saved

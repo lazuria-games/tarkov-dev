@@ -35,7 +35,7 @@ seconds.
 - **"online only" means there is no copy,** because the site doesn't allow it. The photo needs the internet, and is gone if the site
   removes it.
 - **Photos never disappear along with their place.** If a quest or pin leaves the game, or you delete your own pin, its photos go to Settings, under
-  "Photos without a place". There you can look at them or remove them.
+  "Photos without a place". There you can look at them or remove them. If only an objective's pin is gone, its photo stays on the objective.
 - **An empty note is no note.** There is no Undo for a note you erase.
 
 ## Limits
@@ -43,7 +43,7 @@ seconds.
 - A photo can have at most 50 MB.
 - There is no drag and drop. Paste instead.
 - A photo can't be moved to another place. Add it there again.
-- Notes are only for quests, not for objectives or pins.
+- Notes are only for quests, not for objectives or pins. The note of a quest that leaves the game is kept in the file, but not shown.
 - "Photos without a place" only appears when there is one.
 
 ## In the code
