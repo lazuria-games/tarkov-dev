@@ -113,8 +113,8 @@ serves names the app itself gives (a UUID plus `.webp`).
   website's `rsbuild.config.ts` and swaps the entry, the output folder (`build-desktop/`) and the dev
   server port (1420). `src-tauri/tauri.conf.json` points Tauri at both.
 - **Fixed language and mode.** The entry sets English and dispatches `setGameMode("pve")`.
-- **Routes.** A `MemoryRouter`: `/map/<map>`, `/quests`, `/fir`. Each tab is lazy loaded and wrapped
-  in an error boundary (`src/desktop/shell/TabError.tsx`).
+- **Routes.** A `MemoryRouter`: `/map/<map>`, `/quests`, `/fir`. Tabs are lazy loaded. One error boundary around
+  the routes shows `src/desktop/shell/TabError.tsx` when a tab crashes, and resets when the route changes.
 - **Reused from the website:** the map page, the data slices in `src/features/*`, the MUI theme, the
   loading component. The few edits made to those files are in `docs/companion/upstream-changes.md`.
 - **One store.** `src/desktop/store.ts` lists the website's slices plus the Companion's;

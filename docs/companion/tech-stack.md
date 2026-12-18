@@ -29,7 +29,7 @@ Versions are the ranges written in `package.json` and `src-tauri/Cargo.toml`; th
 | Leaflet | ^1.9 | The interactive map, quest pins, own pins and drawings | The website's map is Leaflet |
 | Cytoscape | ^3.35 | The quest dependency graph | Layout and pan or zoom for about 500 quests |
 | MUI (`@mui/material`), `@mdi/js` | ^9.5, ^7.4 | Dialogs, inputs, icons | Already in the website |
-| react-markdown, remark-gfm | ^10.1, ^4.0 | Quest notes in markdown | Already in the website |
+| react-markdown, remark-gfm | ^10.1, ^4.0 | Quest notes in markdown | Added for the app: renders the notes as React elements, with tables and task lists |
 | react-error-boundary | ^6.1 | A tab that crashes shows an error instead of a blank app | Already in the website |
 | react-intersection-observer | ^11.0 | Long lists draw rows only when visible (`LazyRow`) | Quest and FIR lists are long |
 | TypeScript | ^6.0 | All Companion code (`.ts`, `.tsx`) | The website is mostly JavaScript; new code is typed |

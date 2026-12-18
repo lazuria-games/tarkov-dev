@@ -13,7 +13,7 @@ format** (the dev app included).
 |---|---|
 | `progress.json` | The current progress |
 | `progress.json.bak` | The previous save, kept by every write |
-| `progress.v<N>.json` | A copy of a version N file, made once before a newer app first saves over it |
+| `progress.v<N>.json` | A copy of a version N file, made once before a newer app first saves over it (numbered, like `progress.v<N> (2).json`, when that name holds something else) |
 | `photos/<uuid>.webp` | The photos; their records are in `progress.json` |
 
 The dev app reads and writes the same folder as the installed app. An app started from a Claude session
@@ -110,7 +110,7 @@ after a power cut the file is either the old one or the new one (`src-tauri/src/
 - The page shows them through the `photo://` protocol, which serves only names the app gives.
 - At start, before photos can be added, `clean_photos` deletes the files neither `progress.json` nor
   its backup lists. If either file cannot be read, nothing is deleted.
-- A photo whose quest or pin is gone is not deleted: it is listed under "lost photos"
+- A photo whose quest or pin is gone is not deleted: it is listed in Settings under "Photos without a place"
   (`src/desktop/shell/LostPhotos.tsx`).
 
 ## Export and import
