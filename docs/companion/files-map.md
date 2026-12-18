@@ -26,6 +26,8 @@ Where things live in the Companion's code. For how they fit together, see
 
 ## `src/desktop/shell/` — the app frame
 
+Feature page: [settings-export-import.md](features/settings-export-import.md).
+
 - **Screens:** `src/desktop/shell/DesktopApp.tsx` (tab bar, routes, followers started, banners),
   `src/desktop/shell/SettingsDialog.tsx`, `src/desktop/shell/StatusStrip.tsx`,
   `src/desktop/shell/TabError.tsx`, `src/desktop/shell/LostPhotos.tsx` (photos whose quest or pin is
@@ -39,6 +41,8 @@ Where things live in the Companion's code. For how they fit together, see
 
 ## `src/desktop/game-files/` — reading the game's logs
 
+Feature page: [raid-follow.md](features/raid-follow.md).
+
 - **Data in:** `src/desktop/game-files/log-sessions.ts` (session folder and file names),
   `src/desktop/game-files/application-log.ts` (raid map loaded, raid ended),
   `src/desktop/game-files/push-notifications.ts` (quest accepted, turned in),
@@ -48,6 +52,8 @@ Where things live in the Companion's code. For how they fit together, see
 - **Bridge:** `src/desktop/game-files/tauri-bridge.ts`, the typed wrappers of every Rust command.
 
 ## `src/desktop/tracker/` — quest state
+
+Feature page: [quest-tracker.md](features/quest-tracker.md).
 
 - **Rules:** `src/desktop/tracker/rules.ts` (a quest's state from log events, manual marks and its
   requirements; where "locked", "available" and "inferred" come from),
@@ -59,6 +65,8 @@ Where things live in the Companion's code. For how they fit together, see
 
 ## `src/desktop/quests/` — the Quests tab
 
+Feature page: [quests-tab.md](features/quests-tab.md).
+
 - **Screens:** `src/desktop/quests/QuestsPage.tsx`, `src/desktop/quests/QuestRow.tsx`,
   `src/desktop/quests/QuestFilters.tsx`.
 - **Rules:** `src/desktop/quests/quest-list.ts` (grouping and filters),
@@ -66,6 +74,8 @@ Where things live in the Companion's code. For how they fit together, see
   `src/desktop/quests/quest-pins.ts` (the pins of a quest's objectives).
 
 ### `src/desktop/quests/graph/` — the quest graph
+
+Feature page: [quest-graph.md](features/quest-graph.md).
 
 - **Screens:** `src/desktop/quests/graph/GraphPanel.tsx`, `src/desktop/quests/graph/GraphCanvas.tsx`
   (Cytoscape, loaded only when the panel is open).
@@ -77,6 +87,8 @@ Where things live in the Companion's code. For how they fit together, see
   counter (not in tarkov.dev's data).
 
 ## `src/desktop/fir/` — the FIR items tab
+
+Feature page: [fir.md](features/fir.md).
 
 - **Screens:** `src/desktop/fir/FirPage.tsx`, `src/desktop/fir/FirSectionView.tsx`,
   `src/desktop/fir/FirRowView.tsx`, `src/desktop/fir/FirFilterMenu.tsx`,
@@ -92,6 +104,8 @@ Where things live in the Companion's code. For how they fit together, see
 
 ## `src/desktop/labels/` — the player's groups and categories
 
+Feature page: [quests-tab.md](features/quests-tab.md), [fir.md](features/fir.md).
+
 Shared by quest groups and FIR categories (each keeps its own set).
 
 - **Rules:** `src/desktop/labels/labels.ts` (names allowed, create, rename, delete).
@@ -105,6 +119,8 @@ Grouping, filters, collapsed sections, graph height, map panel open: `src/deskto
 
 ## `src/desktop/map/` — the Map tab
 
+Feature page: [map.md](features/map.md).
+
 - **Screens:** `src/desktop/map/MapTab.tsx` (wraps the website's map page), `src/desktop/map/MapPanel.tsx`
   and `src/desktop/map/PanelQuest.tsx` (the sidebar of the map's quests), `src/desktop/map/PinPhotos.tsx`,
   `src/desktop/map/LayersHost.tsx`.
@@ -115,6 +131,8 @@ Grouping, filters, collapsed sections, graph height, map panel open: `src/deskto
 - **Types:** `src/desktop/map/leaflet.d.ts` (Leaflet ships none).
 
 ## `src/desktop/pins/` — own pins and drawings
+
+Feature page: [own-pins.md](features/own-pins.md).
 
 - **Screens:** `src/desktop/pins/MyPins.tsx`, `src/desktop/pins/PinForm.tsx`,
   `src/desktop/pins/PinBadge.tsx`, `src/desktop/pins/PinMessages.tsx`.
@@ -127,6 +145,8 @@ Grouping, filters, collapsed sections, graph height, map panel open: `src/deskto
 
 ## `src/desktop/notebook/` and `src/desktop/photos/` — notes and photos
 
+Feature page: [notes-photos.md](features/notes-photos.md).
+
 - **Notes:** `src/desktop/notebook/NotesBox.tsx`, `src/desktop/notebook/notebookSlice.ts`,
   `src/desktop/notebook/sanitize.ts`.
 - **What a photo belongs to:** `src/desktop/notebook/types.ts` (`PhotoPlace`),
@@ -138,6 +158,8 @@ Grouping, filters, collapsed sections, graph height, map panel open: `src/deskto
   `src/desktop/photos/PhotoViewer.tsx`, `src/desktop/photos/PhotoMessages.tsx`.
 
 ## `src/desktop/position/` — position from screenshots
+
+Feature page: [position.md](features/position.md).
 
 - **Data in:** `src/desktop/position/screenshot-follower.ts` (polls the folder),
   `src/desktop/position/screenshot-name.ts` (position and heading from a file name).

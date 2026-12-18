@@ -21,9 +21,25 @@ These docs have two readers: the player, and Claude when it works on the code.
 | [decisions.md](decisions.md) | Settled decisions and why |
 | [upstream-changes.md](upstream-changes.md) | Website files changed for the app |
 | [dev-guide.md](dev-guide.md) | Run, test, build, and the gotchas |
+| [status.md](status.md) | What is built, what is open, known limits |
+| [glossary.md](glossary.md) | What the words mean |
 
-Coming in phase 2: one page per feature (map, raid follow, quest tracker, quests tab, quest graph, FIR,
-notes and photos, own pins, position, settings and export), the status page, and the glossary.
+## Features
+
+Each page starts with what you see and do, then the rules and limits. Code and tests come last.
+
+| Page | What it covers |
+|---|---|
+| [features/map.md](features/map.md) | The Map tab, its panel and the quest pins |
+| [features/raid-follow.md](features/raid-follow.md) | Going to the raid's map, and the status strip's messages |
+| [features/position.md](features/position.md) | Where you are, from screenshots |
+| [features/quest-tracker.md](features/quest-tracker.md) | How a quest's state and its pins are decided |
+| [features/quests-tab.md](features/quests-tab.md) | The list: groups, filters, tracked quests |
+| [features/quest-graph.md](features/quest-graph.md) | Which quest opens which |
+| [features/fir.md](features/fir.md) | What to collect, categories and rules |
+| [features/notes-photos.md](features/notes-photos.md) | Notes on quests, photos on quests and pins |
+| [features/own-pins.md](features/own-pins.md) | Your own pins and drawings |
+| [features/settings-export-import.md](features/settings-export-import.md) | Settings, export, import, **bringing back lost progress** |
 
 ## Starting it
 

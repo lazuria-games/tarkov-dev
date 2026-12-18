@@ -38,8 +38,9 @@ on the player's second screen while they play Escape from Tarkov in PvE.
 ## Docs
 
 Start at `docs/companion/README.md`. Where things live in the code: `docs/companion/files-map.md`.
-Gotchas when running the app: `docs/companion/dev-guide.md`. History (designs and plans of each stage):
-`docs/superpowers/`.
+What each feature does and its rules: `docs/companion/features/`. What is built and open:
+`docs/companion/status.md`. Gotchas when running the app: `docs/companion/dev-guide.md`. History
+(designs and plans of each stage): `docs/superpowers/`.
 
 ## Keeping the docs true
 
