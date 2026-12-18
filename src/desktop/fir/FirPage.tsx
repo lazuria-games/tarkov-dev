@@ -31,8 +31,11 @@ import {
     itemCategoryCreated,
     itemCategoryDeleted,
     itemCategoryRenamed,
+    categoryRuleAdded,
+    categoryRuleRemoved,
     itemCategoryToggled,
     questIgnored,
+    questRestored,
     showNonFirSet,
 } from "./firSlice";
 import FirRowView from "./FirRowView";
@@ -40,7 +43,9 @@ import FirSectionView from "./FirSectionView";
 import FirFilterMenu from "./FirFilterMenu";
 import { itemSources, type Membership, membershipOf, sameMembership } from "./membership";
 import { placeKey } from "./origin";
-import { ruleNames, ruleText } from "./rules";
+import { type CategoryRule, ruleNames, ruleOptions, ruleText } from "./rules";
+import CategoryRulesEditor from "./CategoryRulesEditor";
+import IgnoredQuestsList from "./IgnoredQuestsList";
 import type { FirItem, FirQuest, FirStation } from "./types";
 import "./fir.css";
 
@@ -66,7 +71,8 @@ export default function FirPage({ onOpenQuest }: Props = {}) {
     const fir = useSelector((root: DesktopRootState) => root.fir.data);
     const [mode, setMode] = useState<View>("items");
     const [search, setSearch] = useState("");
-    const [managing, setManaging] = useState(false);
+    // Where Manage categories opens: at the top, or at its ignored quests.
+    const [managing, setManaging] = useState<false | "top" | "ignored">(false);
     const [editing, setEditing] = useState<LabelEdit | null>(null);
     const [alsoBuilt, setAlsoBuilt] = useState<string[]>([]);
     const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -143,6 +149,10 @@ export default function FirPage({ onOpenQuest }: Props = {}) {
         return new Map([...m.rule].map(([id, rule]) => [id, `From rule "${ruleText(rule, names)}"`]));
     }, [editing, rows, items, handbookCategories, categories, fir.rules, names]);
     const ignoredCount = fir.ignoredQuests.filter((id) => quests.some((q) => q.id === id)).length;
+    const ruleChoices = useCallback(
+        (kind: CategoryRule["kind"]) => ruleOptions(kind, quests, stations, handbookCategories ?? []),
+        [quests, stations, handbookCategories],
+    );
     const ignoreQuest = useCallback((questId: string) => dispatch(questIgnored(questId)), [dispatch]);
 
     const toggleSection = (key: string) =>
@@ -273,7 +283,7 @@ export default function FirPage({ onOpenQuest }: Props = {}) {
                             labels={categories.labels}
                             onChange={(next) => dispatch(firViewChanged({ hidden: next }))}
                         />
-                        <Button size="small" color="inherit" onClick={() => setManaging(true)}>
+                        <Button size="small" color="inherit" onClick={() => setManaging("top")}>
                             Manage categories
                         </Button>
                     </div>
@@ -287,7 +297,24 @@ export default function FirPage({ onOpenQuest }: Props = {}) {
                             onRename={renameCategory}
                             onDelete={deleteCategory}
                             onClose={() => setManaging(false)}
-                        />
+                            renderExtra={(label) => (
+                                <CategoryRulesEditor
+                                    label={label}
+                                    rules={fir.rules[label.id] ?? []}
+                                    names={names}
+                                    options={ruleChoices}
+                                    onAdd={(rule) => dispatch(categoryRuleAdded({ labelId: label.id, rule }))}
+                                    onRemove={(rule) => dispatch(categoryRuleRemoved({ labelId: label.id, rule }))}
+                                />
+                            )}
+                        >
+                            <IgnoredQuestsList
+                                ignored={fir.ignoredQuests}
+                                names={names.quest}
+                                autoScroll={managing === "ignored"}
+                                onRestore={(questId) => dispatch(questRestored(questId))}
+                            />
+                        </ManageLabelsDialog>
                     )}
                     <div className="fir-hint fir-count-line">
                         {`${stillNeeded} items still needed`}
@@ -295,7 +322,7 @@ export default function FirPage({ onOpenQuest }: Props = {}) {
                         {ignoredCount > 0 && (
                             <>
                                 {" · "}
-                                <button type="button" className="fir-link" onClick={() => setManaging(true)}>
+                                <button type="button" className="fir-link" onClick={() => setManaging("ignored")}>
                                     {`${ignoredCount} ${ignoredCount === 1 ? "quest" : "quests"} ignored`}
                                 </button>
                             </>

@@ -405,3 +405,23 @@ test("with a rule present, ticking a category renders only its own row again", (
     });
     expect(renders).toEqual(["Bread"]);
 });
+
+test("Manage categories edits rules and restores ignored quests", () => {
+    const store = renderPage();
+    act(() => {
+        store.dispatch(itemCategoryCreated({ id: "c1", name: "End game" }));
+    });
+    openRow("GPU");
+    fireEvent.click(screen.getByRole("button", { name: "Ignore Quest one for FIR" }));
+    fireEvent.click(screen.getByRole("button", { name: "1 quest ignored" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add include to End game" }));
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Kind" }));
+    fireEvent.click(screen.getByRole("option", { name: "Station" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Include" }), { target: { value: "Lav" } });
+    fireEvent.click(screen.getByRole("option", { name: "Station: Lavatory" }));
+    expect(store.getState().fir.data.rules).toEqual({ c1: [{ kind: "station", id: "s1" }] });
+
+    fireEvent.click(screen.getByRole("button", { name: "Restore Quest one" }));
+    expect(store.getState().fir.data.ignoredQuests).toEqual([]);
+});
