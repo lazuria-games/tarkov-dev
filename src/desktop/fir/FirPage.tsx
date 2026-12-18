@@ -188,9 +188,14 @@ export default function FirPage({ onOpenQuest }: Props = {}) {
     const deleteCategory = useCallback(
         (id: string) => {
             dispatch(itemCategoryDeleted(id));
-            dispatch(firViewChanged({ collapsed: firView.collapsed.filter((k) => k !== `custom:${id}`) }));
+            dispatch(
+                firViewChanged({
+                    collapsed: firView.collapsed.filter((k) => k !== `custom:${id}`),
+                    hidden: firView.hidden.filter((k) => k !== `custom:${id}`),
+                }),
+            );
         },
-        [dispatch, firView.collapsed],
+        [dispatch, firView.collapsed, firView.hidden],
     );
 
     const sortedStations = useMemo(

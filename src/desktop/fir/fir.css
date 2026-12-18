@@ -156,3 +156,12 @@
     align-items: center;
     justify-content: space-between;
 }
+
+/* Origin and "No category" sections nest; the indent shows which level a header belongs to. */
+.desktop-fir .desktop-section-body > .desktop-section {
+    margin-left: 16px;
+}
+
+.desktop-fir .desktop-section-body > .desktop-section .desktop-section-title {
+    font-size: 14px;
+}

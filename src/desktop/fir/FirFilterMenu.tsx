@@ -37,11 +37,19 @@ export default function FirFilterMenu({ hidden, handbook, labels, onChange }: Pr
         />
     );
     const top = handbook.filter((c) => !c.parent).sort(byName);
+    // An entry whose category is gone (deleted, or no longer in the data) has no checkbox to clear it,
+    // so it is not counted.
+    const listed = hidden.filter(
+        (e) =>
+            e === "custom:none" ||
+            labels.some((label) => e === `custom:${label.id}`) ||
+            handbook.some((category) => e === `handbook:${category.id}`),
+    ).length;
 
     return (
         <>
             <Button size="small" color="inherit" onClick={(event) => setAnchor(event.currentTarget)}>
-                {hidden.length > 0 ? `Filter (${hidden.length})` : "Filter"}
+                {listed > 0 ? `Filter (${listed})` : "Filter"}
             </Button>
             <Popover
                 open={anchor !== null}

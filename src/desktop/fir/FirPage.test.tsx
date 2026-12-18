@@ -202,6 +202,30 @@ test("closing a section is saved, and deleting its category forgets that", () =>
     expect(store.getState().views.data.fir.collapsed).not.toContain("custom:c1");
 });
 
+test("deleting a hidden category also drops its filter", () => {
+    const store = renderPage();
+    act(() => {
+        store.dispatch(itemCategoryCreated({ id: "c1", name: "Sell" }));
+    });
+    act(() => {
+        store.dispatch(firViewChanged({ hidden: ["custom:c1"] }));
+    });
+    expect(screen.getByRole("button", { name: "Filter (1)" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage categories" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Sell" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete category" }));
+    expect(store.getState().views.data.fir.hidden).toEqual([]);
+});
+
+test("a filter on a category the data no longer has is not counted", () => {
+    const store = renderPage();
+    act(() => {
+        store.dispatch(firViewChanged({ hidden: ["handbook:gone", "custom:gone"] }));
+    });
+    expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
+});
+
 test("without handbook data the rows go under Other", () => {
     hooks.categories = [];
     renderPage();
