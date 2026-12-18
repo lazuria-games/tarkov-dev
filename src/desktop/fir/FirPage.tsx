@@ -17,12 +17,11 @@ import type { LabelEdit } from "../labels/LabelChips";
 import LabelPicker from "../labels/LabelPicker";
 import ManageLabelsDialog from "../labels/ManageLabelsDialog";
 import LazyRow from "../shell/LazyRow";
-import Section from "../shell/Section";
 import type { DesktopDispatch, DesktopRootState } from "../store";
 import { selectTrackerView } from "../tracker/selectors";
 import { firViewChanged } from "../views/viewsSlice";
 import type { FirGroupBy } from "../views/types";
-import { firSections, type HandbookCategory, labelTarget } from "./categories";
+import { firLayout, type HandbookCategory, labelTarget } from "./categories";
 import { dataState, type FetchStatus } from "./data-state";
 import { builtLevel, setBuiltLevel } from "./hideout";
 import { CATEGORY_NOUN, ITEM_NOUN } from "./fir-text";
@@ -36,6 +35,8 @@ import {
     showNonFirSet,
 } from "./firSlice";
 import FirRowView from "./FirRowView";
+import FirSectionView from "./FirSectionView";
+import { placeKey } from "./origin";
 import type { FirItem, FirQuest, FirStation } from "./types";
 import "./fir.css";
 
@@ -93,18 +94,19 @@ export default function FirPage(_props: Props = {}) {
                 : [],
         [ready, quests, stations, items, view.statuses, faction, built, owned, showNonFir, ignoredQuests, search],
     );
-    const stillNeeded = rows.filter((row) => row.have < row.need).length;
-
-    const sections = useMemo(
+    const { groupBy, split, hidden } = firView;
+    const layout = useMemo(
         () =>
-            firSections(rows, {
-                groupBy: firView.groupBy,
+            firLayout(rows, {
+                view: { groupBy, split, hidden },
                 items,
                 categories: handbookCategories ?? [],
                 custom: categories,
+                rules: fir.rules,
             }),
-        [rows, firView.groupBy, items, handbookCategories, categories],
+        [rows, groupBy, split, hidden, items, handbookCategories, categories, fir.rules],
     );
+    const { sections, stillNeeded } = layout;
 
     const toggleSection = (key: string) =>
         dispatch(
@@ -234,16 +236,14 @@ export default function FirPage(_props: Props = {}) {
                         <div className="fir-hint">{searching ? "No items match." : "Nothing left to collect."}</div>
                     )}
                     {sections.map((section) => (
-                        <Section
+                        <FirSectionView
                             key={section.key}
-                            title={section.title}
-                            count={`${section.stillNeeded} still needed`}
-                            collapsed={firView.collapsed.includes(section.key)}
+                            section={section}
+                            collapsed={firView.collapsed}
                             locked={searching}
-                            onToggle={() => toggleSection(section.key)}
-                        >
-                            {section.rows.map((row) => (
-                                <LazyRow key={`${section.key}:${row.key}`} root={scroller}>
+                            onToggle={toggleSection}
+                            renderRow={(row, sectionKey) => (
+                                <LazyRow key={`${sectionKey}:${placeKey(row)}`} root={scroller}>
                                     <FirRowView
                                         row={row}
                                         labels={categories.labels}
@@ -251,8 +251,8 @@ export default function FirPage(_props: Props = {}) {
                                         onEdit={setEditing}
                                     />
                                 </LazyRow>
-                            ))}
-                        </Section>
+                            )}
+                        />
                     ))}
                     <LabelPicker
                         set={categories}
